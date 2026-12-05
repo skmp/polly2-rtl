@@ -85,6 +85,13 @@ struct Job {
     uint32_t cullVal = 0, perp = 0;
 };
 
+// MT1 (docs/timing.md 12): p2_isp_setup's input port loads three corners a clock in vertex-buffer order, a quad's
+// fourth in a second clock, a strip's odd triangle (tag_offset odd: corners swapped) one corner a clock; step 0 follows
+// the last load. p2_isp_raster holds MV_GAP clocks after a closing triangle's (sum_op) last row.
+static int LoadBeats(const Job& j) { return j.quad ? 1 : (j.tag & 1) ? 2 : 0; }
+static const int kMvGap = 1;
+static bool Closes(const Job& j) { const uint32_t vm = j.isp >> 29; return j.rm == RM_MODIFIER && (vm == 1 || vm == 2); }
+
 struct EdgeOut { bool cv = false, ci = false, big = false; int64_t t0 = 0, tx = 0, ty = 0; int zsh = 0; uint32_t far32 = 0; };
 struct ZDesc {
     int regime = Z_CONST;
@@ -402,7 +409,7 @@ struct Dut {
                 curJob = next;
                 curCls = jobs[next].quad ? 1 : jobs[next].rm == RM_MODIFIER ? 2 : 0;
                 curPc = 0;
-                lastIssueAt = cycles;      // step 0 is the clock after the accept
+                lastIssueAt = cycles + LoadBeats(jobs[next]);  // step 0 is the clock after the last corner load
                 next++;
             }
             clock();
@@ -1224,9 +1231,9 @@ Job Rows(int r, bool quad, int rm = RM_OPAQUE, uint32_t isp = 0)
 }
 
 // the recurrence of the 1-deep hand-off (asm always valid, rows never held): returns each job's take clock (-1: none)
-// a_k     the accept;   P_k = max(a_k + LEN_k, T_prev) the hand-off write (one at a time: the descriptor before must be
+// a_k     the accept;   P_k = max(a_k + LEN_k, T_prev) the hand-off write (LEN_k with the corner loads, LoadBeats) (one at a time: the descriptor before must be
 // taken first), the next accept in the same clock; a skipped job ends at a_k + LEN_k - 1, the next accept there;
-// T_k = max(P_k + 1, Rfree) the raster's take, Rfree = T_prev + max(rows_prev, 1)
+// T_k = max(P_k + 1, Rfree) the raster's take, Rfree = T_prev + max(rows_prev, 1) (+ MV_GAP after a closing triangle)
 std::vector<long> Recurrence(const std::vector<Job>& jobs, long a0)
 {
     std::vector<long> take(jobs.size(), -1);
@@ -1235,7 +1242,7 @@ std::vector<long> Recurrence(const std::vector<Job>& jobs, long a0)
         Ref f;
         RefOf(jobs[k], f);
         const int cls = jobs[k].quad ? 1 : jobs[k].rm == RM_MODIFIER ? 2 : 0;
-        const int len = p2prog::kLen[cls];
+        const int len = p2prog::kLen[cls] + LoadBeats(jobs[k]);
         if (!f.handed) {
             a = a + len - 1;
             continue;
@@ -1247,7 +1254,7 @@ std::vector<long> Recurrence(const std::vector<Job>& jobs, long a0)
             rows = f.jl - f.jf + 1;
         take[k] = T;
         Tprev = T;
-        Rfree = T + std::max(rows, 1);
+        Rfree = T + std::max(rows, 1) + (Closes(jobs[k]) ? kMvGap : 0);
         a = P;
     }
     return take;
@@ -1270,20 +1277,25 @@ void Cycle(Dut& dut)
     const double pTri = period(tri, 24, false), pQuad = period(quad, 24, false);
     const double pCulled = period(Lit(0, 0, 1, 0, 0, 1, 1u << 27), 24, false);
     const double pBad = period(Lit(0, 0, bf(0x7fc00000u), 0, 0, 9), 24, false);
-    F->ok(pTri == L[0] && pQuad == L[1] && pCulled == L[0] - 1 && pBad == L[0] - 1,
-          "cycle: periods TRI %.2f QUAD %.2f culled %.2f bad %.2f; the scheduler's TRI %d QUAD %d, skipped %d", pTri, pQuad,
-          pCulled, pBad, L[0], L[1], L[0] - 1);
-    printf("isp_setup: cycle: setup periods TRI %.1f, QUAD %.1f, culled %.1f, bad %.1f clocks (the scheduler's lengths %d, %d, "
-           "skipped %d); measured [M tim 3.2] 16.0, 19.0 (18.9), 15.05 - 15.1: TRI %s, QUAD %s, culled %s (reported: the "
-           "parameters were fitted on the triangle, ARCHITECTURE 6)\n", pTri, pQuad, pCulled, pBad, L[0], L[1], L[0] - 1,
-           L[0] == 16 ? "agrees" : "DIFFERS", L[1] == 19 ? "agrees" : "DIFFERS", L[0] - 1 == 15 ? "agrees" : "DIFFERS");
+    Job odd = tri;
+    odd.tag = 1;                                    // a strip's odd triangle (tag_offset 1)
+    const double pOdd = period(odd, 24, false);
+    F->ok(pTri == L[0] && pQuad == L[1] + 1 && pCulled == L[0] - 1 && pBad == L[0] - 1 && pOdd == L[0] + 2,
+          "cycle: periods TRI %.2f QUAD %.2f culled %.2f bad %.2f odd strip %.2f; want TRI %d, QUAD %d + 1, skipped %d, odd %d + 2",
+          pTri, pQuad, pCulled, pBad, pOdd, L[0], L[1], L[0] - 1, L[0]);
+    printf("isp_setup: cycle: setup periods TRI %.1f, QUAD %.1f, culled %.1f, bad %.1f, a strip's odd triangle %.1f clocks (the "
+           "scheduler's lengths %d, %d, skipped %d; the corner loads: a quad's fourth corner +1, an odd strip triangle's "
+           "swapped corners +2); measured [M tim 3.2, MT1] 16.0, 19.0 (18.9), 15.05 - 15.1, a strip of two 34: TRI %s, QUAD "
+           "%s, culled %s, strip of two %s\n", pTri, pQuad, pCulled, pBad, pOdd, L[0], L[1], L[0] - 1,
+           pTri == 16 ? "agrees" : "DIFFERS", pQuad == 19 ? "agrees" : "DIFFERS", pCulled == 15 ? "agrees" : "DIFFERS",
+           pTri + pOdd == 34 ? "agrees" : "DIFFERS");
     // back-to-back: max(len, rows), by the raster's takes
     int bad = 0;
     std::string tbl;
     for (int r = 1; r <= 32; r++) {
         for (int q = 0; q < 2; q++) {
             const double p = period(Rows(r, q), 24, true);
-            const double want = std::max(L[q], r);
+            const double want = std::max(L[q] + q, r);
             if (p != want) bad++;
             if (q == 0 && (r == 1 || r == 16 || r == 17 || r == 20 || r == 24 || r == 28 || r == 32)) {
                 char b[48];
@@ -1292,17 +1304,17 @@ void Cycle(Dut& dut)
             }
         }
     }
-    F->ok(bad == 0, "cycle: %d row counts whose back-to-back period is not max(len, rows)", bad);
+    F->ok(bad == 0, "cycle: %d row counts whose back-to-back period is not max(len + loads, rows)", bad);
     printf("isp_setup: cycle: back-to-back triangles, rows:clocks%s (max(%d, rows) for every row count 1 .. 32, triangles "
            "and quads; measured +1 a line past 16)\n", tbl.c_str(), L[0]);
     // MODIFIER triangles and kill descriptors: 32 rows each
     const double pMod = period(Lit(1, 1, 30, 3, 4, 29, 0, RM_MODIFIER), 24, true);
     const double pModSmall = period(Lit(1, 1, 3, 1, 1, 3, 1u << 29, RM_MODIFIER), 24, true);
     const double pKill = period(Lit(0, 0, 1, 0, 0, 1, 1u << 29 | 1u << 27, RM_MODIFIER), 24, true);
-    F->ok(pMod == 32 && pModSmall == 32 && pKill == 32, "cycle: MODIFIER %.2f (small %.2f), kill %.2f; want 32", pMod,
-          pModSmall, pKill);
-    printf("isp_setup: cycle: MODIFIER triangles %.1f (a small one %.1f), kill descriptors %.1f clocks (32 rows; the "
-           "2-triangle volume's 65th clock is GAP T2, MV_GAP not modelled)\n", pMod, pModSmall, pKill);
+    F->ok(pMod == 32 && pModSmall == 32 + kMvGap && pKill == 32 + kMvGap,
+          "cycle: MODIFIER %.2f (a small closing one %.2f), kill %.2f; want 32, 32 + MV_GAP %d", pMod, pModSmall, pKill, kMvGap);
+    printf("isp_setup: cycle: MODIFIER triangles %.1f (a small closing one %.1f), kill descriptors %.1f clocks (32 rows; a "
+           "closing triangle + MV_GAP %d: the 2-triangle volume's 65, fitted at MT1)\n", pMod, pModSmall, pKill, kMvGap);
     // mixed streams against the recurrence of the 1-deep hand-off
     long checked = 0, wrong = 0;
     for (int s = 0; s < 40; s++) {
@@ -1334,8 +1346,8 @@ void Cycle(Dut& dut)
     F->ok(wrong == 0, "cycle: %ld of %ld takes of the mixed streams off the recurrence", wrong, checked);
     printf("isp_setup: cycle: mixed streams: %ld primitives' takes (or none) on the 1-deep hand-off's recurrence, %ld off\n",
            checked - wrong, wrong);
-    printf("isp_setup: cycle: strip alternation 19 / 15 (GAP T2): reported, not gated; the setup has no strip state, every "
-           "strip triangle costs TRI's %d\n", L[0]);
+    printf("isp_setup: cycle: strips (GAP T2): reported, not gated (docs/timing.md 12: a strip of two 16 + 18 by the corner "
+           "loads; TRI %d)\n", L[0]);
     printf("isp_setup: section cycle 1 cases\n");
 }
 

@@ -15,10 +15,23 @@ timing-harness:
 timing-harness-mutants:
 	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --mutants
 timing-fit:
-	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --fit
+	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh $(if $(T),--fit-stage $(T),--fit)
 timing-report:
 	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --report
 
 # the timing harness's mutant probe beside p2-offline (tools/timing/timing_probe.sh)
 p2-offline-tprobe: p2-offline
 	@cp tools/timing/timing_probe.sh $(P2OFF_OBJDIR)/timing_probe
+
+# MT1-MT9 (PLAN 2, 1.5): the stage gates and their fits, T=isp (MT1), ...
+#   make timing T=<T>            the checks of tb/timing/gate.txt's group <T> on the scenes they name; "timing-<T>: PASS"
+#   make timing-fit T=<T>        the stage's fits, once (T=isp: MV_GAP, docs/timing.md 12); without T the MT0 fits
+.PHONY: timing
+timing:
+	@[ -n "$(T)" ] || { echo "make timing T=<stage> (isp)"; exit 2; }
+	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --stage $(T)
+#   make timing-mutants T=<T>    the stage's mutants (tb/timing/mutants_<T>.txt), "timing-<T>-mutants: PASS"
+.PHONY: timing-mutants
+timing-mutants:
+	@[ -n "$(T)" ] || { echo "make timing-mutants T=<stage> (isp)"; exit 2; }
+	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --stage-mutants $(T)

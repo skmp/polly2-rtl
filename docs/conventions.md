@@ -659,6 +659,12 @@ other:
 - **`+p2timing`** (MT0, `rtl/v1/p2_core.sv`; p2-offline's `P2_TIMING=1`): one line a render on stderr, `p2: timing isp <c>
   tsp <c> vid <c> ...`, the per-unit clocks and counts the MT milestones read (the block's header lists them), just before
   p2-offline's `p2: render` line.
+- **`+isptrace=file`** (MT1, `rtl/v1/p2_core.sv`): the ISP front end's events, a line each, `<clock> <event> ...` on the
+  timing tap's clock (STARTRENDER 0): `E` entry taken, `W` walk (address, rm, scan), `O` object out of p2_isp_olw (kind),
+  `q1` / `r1`, `q2` / `r2` a C1 / C2 word granted / answered, `A` a primitive into p2_isp_setup (quad, rm), `S` its
+  program's end (culled, desc), `H` / `P` a set-up / replayed descriptor to the raster, `L` the raster's last row, `C` a
+  run-stream command (rm, end), `I` / `T` the ISP's / TSP's end bit. p2-offline passes it with
+  `P2_PLUSARGS=+isptrace=<file>`; the per-object periods of MT1 were read from it.
 - **`+rendlog=file`** (section 7.4.4).
 - **`+ztap=file`** (M13, `rtl/v1/p2_core.sv`): the depth tap of section 7.4.3. Each entry's tile depths as the ISP leaves
   them (when p2_isp_ctl's `ent_done` pulses: the entry's sweeps, walks and pass feedback complete, the next entry's CLEAR
@@ -712,6 +718,13 @@ other:
   a b c d` (palette clock renders by `echo O ...`, their pixels read back and echoed as `R` lines). p2-offline replays
   it; `tools/timing/tm_log.py` makes the console's `T ... W ...` lines from its clocks (counts = 2 x (clocks + K)), which
   analyze.py and order.py read unchanged. The gate: `make timing-harness` (`tools/timing/gate_timing.sh`, PLAN MT0).
+- **The stage gates (As built MT1).** `make timing T=<stage>` (gate `timing-<stage>`): the checks of `tb/timing/gate.txt`'s
+  group `<stage>` on the scenes they name (abs, diff, slope as above; `mdiff`: the mean of repeats of one difference,
+  within 5; a slope point may be a scene's own value; `r<kind>` lines are reported, not gated: a mechanism still GAP,
+  PLAN 0 rule 6). `make timing-fit T=<stage>`: the stage's fits, once (isp: `MV_GAP`, p2-offline built per value from
+  copies of rtl/v1, `tools/timing/fit_variant.sh`; it fails unless the RTL's value is the fit's). `make timing-mutants
+  T=<stage>`: `tb/timing/mutants_<stage>.txt` through `tools/timing/timing_probe.sh <stage>`. MT1's gate, its fit and its
+  mutants: docs/timing.md 12.
   The text below is the plan as it was.
 - **How to obtain the timemeas scenes (GAP, closed by MT0).** The scenes are console-only code, so the RTL cannot replay them
   unchanged. Two options:
@@ -762,6 +775,28 @@ This is the shrike4, wren7 and caique rule: every mechanism has a planted bug th
   - From M9 on (the owner): each milestone runs the exhaustive `-full` gates as a seeded **sample**,
     `make <gate>-full SAMPLE=<seed>` (`tools/gate/sample_items.py`, `tools/gate/always_run.txt`; PLAN 0 rule 10), and
     the exhaustive runs once, after the last milestone.
+  - **The budget** (the owner, MT1): a sampled gate's wall lands near its `SAMPLE_BUDGET` at J 16 (4000 s for
+    isp-tile-full, tsp-tile-full, frames-full, frames-hw-full; 900 s sort-full, tsp-run-full). The sample is sized from the
+    measured cost of each item (the gate's `build/gate/<gate>/cost.txt`, written by every run): mandatory are the
+    `--whole` groups, the always-run items, and **every case family once** (`sample_items.py --unit family`: a family is a
+    test's stem, a dump's game, the scenegen seeds; one of its cheaper items drawn at random); the rest are drawn at
+    random while the predicted CPU stays within budget x J x 0.85, never an item predicted over 0.8 x the budget alone,
+    and `pq.py --deadline` starts a drawn item only while its predicted end is within the budget. The cost file's fifth
+    column is the run that measured each item; entries older than the last run and static estimates are scaled by the
+    gate's calibration (`#calib`, the measured / predicted wall of such items in the last run, written by the coverage
+    step), so a file from another milestone or a busier box does not leave the run far under its budget. A family whose cheapest
+    item alone is predicted over 0.8 x the budget is listed and left to the exhaustive run, with its items in every
+    group. The summary gives the sample
+    (items, weight, families) and its predicted wall, and after the queue the actual wall (`sample: wall predicted ...,
+    actual ...`). sort-full keeps every stream case (`--unit case`; it fits its budget).
+- **Progress** (the owner, MT1). Every queue and every mutant gate reports as it goes: `tools/gate/pqlib.py`'s `Progress`
+  prints `mutant i/N <unit>.<id> elapsed <s> eta <s>` as each mutant's verdict is decided (`mutants.py`: every mutant
+  gate, frames-unit-mutants and timing-harness-mutants included) and `item i/N <group> <id> elapsed <s> eta <s>` as each
+  queue item ends (`pq.py`: every gate's queue, the sampled `-full` gates' shards included), to the step's log and to the
+  gate's own output (descriptor 3, `P2_PROGRESS_FD`, opened by `lib.sh` `gate_begin`); and keeps one line,
+  `build/gate/<gate>/progress.txt`, overwritten atomically (a rename): the step, i / N, the last finished, the running
+  ones, elapsed, the ETA (the remaining predicted seconds x slots at the finished ones' rate) and the failures (queues) or
+  the mutants caught so far.
 - Your own verification runs stay well under a minute. Say how long a run takes when it is more than a few seconds.
 - **Sharding.** Every testbench that loops over cases takes `--shard k/N`. The gates put the slices or the cases (a
   case alone is `--shard i/N` with N the list's cases) on one work queue of `P2_J` workers, longest first

@@ -13,14 +13,23 @@ output keeps:
   1. every item of the --whole groups (a group exercising the milestone's own modules);
   2. every item the always-run file names (a line "<gate> <group> <id regex>": anything that ever failed stays in every
      sample); a line of this gate that names no item is an error (exit 1: the sample would silently lose it);
-  3. every case at least once for the --every groups: a case's item drawn at random from its items (a case: the item's
-     id without its /r<A>-<B> render range, --case-key render; or a stream's case with its SPAN_SORT_CFG group merged,
-     --case-key stream: one of the configurations). Where a group's items are whole cases (phase-halt), every item of
+  3. every case FAMILY at least once for the --every groups (--unit family, the default since MT1: the owner's budget
+     rule, "every case family touched"; --unit case: every case, as before): a family's item drawn at random from the
+     items of its cases predicted at no more than twice the family's cheapest (or 120 s), and at most half the budget
+     (else its cheapest); a family whose cheapest item is predicted over 0.8 x the budget is listed and left to the
+     exhaustive run (it alone would set the wall), and so are its items in the other groups (MT1: frames-full's
+     frames-vary scalermeas, predicted from a static estimate, ran into the item timeout). A case: the item's id
+     without its /r<A>-<B> render range, --case-key render; or a stream's case with its SPAN_SORT_CFG group merged,
+     --case-key stream: one of the configurations. A family (family_of): the case's name without build/pre/, the
+     variant after '@', a scenegen seed's number (gen_<n>: one family), and then a dump's game (dump_<game>_<scene>:
+     dump_<game>) or a test's stem (its first word before '_', trailing digits dropped: depthgaps_bglow2 -> depthgaps,
+     bgneg2 -> bgneg). Where a group's items are whole cases (phase-halt), every item of
      the group is kept, in full. --prefix <group>:<R> (isp-tile-full's SAMPLE_PH_RENDERS only,
      not a default: an open decision of the owner's, PLAN D12)
      would cut the group's cases longer than R renders to their first R renders (`--renders 0-<R-1>`);
   4. then items drawn at random (seeded) from the rest while the predicted wall stays within the budget (predicted CPU
-     seconds within budget x J x 0.85). These are the OPTIONAL items, listed in <items out>.optional
+     seconds within budget x J x 0.85; an item predicted over 0.8 x the budget alone is never drawn: it would set the
+     wall, left to the exhaustive run). These are the OPTIONAL items, listed in <items out>.optional
      ("<group>\t<id>"): tools/gate/pq.py --optional ... --deadline <budget> starts one only while its predicted end is
      within the budget, so a slow machine (this box runs from 1x to 3x, load and power) drops some instead of
      overrunning; the coverage of what ran is the --coverage line.
@@ -30,6 +39,10 @@ Calibration (measured wall / static estimate, every cost file of agents/gates, m
 0.48, free-running 0.35 .. 1.81 (2026-11-23's clean-tree runs: phase-halt 0.21 and 0.22 in full, free-running 0.90);
 the gates pass phase-halt:0.25 and free-running:1.0 to isp-tile-full, subset 0.35 and random 9 to sort-full.
 Items predicted from static estimates are counted in the output (a run with no cost file says so).
+Calibration (MT1): the cost file's fifth column is the run that measured each item; an entry older than the file's last
+run, and a static estimate, is scaled by the factor `--coverage ... --calib-out <cost file>` stored after the last run (a "#calib" line: the
+measured wall of such items against their entries), so that a sample lands near its budget when much of the file is from
+another milestone or a busier machine.
 The mandatory items (1-3) are never dropped; where they alone are predicted over the budget, a "sample: WARNING" line
 says so. The choice depends only on the seed, the items and the cost file, never on what ran. Prints "sample: ..."
 lines: the seed, the items and the weight kept (all and per group, %), the always-run items, the predicted wall.
@@ -51,6 +64,20 @@ def case_of(iid, key):
     if key == "stream":
         c = re.sub(r"\.r\d+-\d+\.rs\.gz$", "", os.path.basename(c))
     return c
+
+
+def family_of(case):
+    """a case's family (the header's item 3)"""
+    n = case.split("@", 1)[0]
+    n = n[len("build/pre/"):] if n.startswith("build/pre/") else n
+    n = n.rstrip("/").split("/")[-1] if "/" in n and not n.startswith("gen") else n
+    if re.match(r"^gen_\d+", n):
+        return "gen"
+    w = n.split("_")
+    if w[0] == "dump" and len(w) > 1:
+        return "dump_" + w[1]
+    f = re.sub(r"\d+$", "", w[0])
+    return f or n
 
 
 def renders_of(case):
@@ -78,11 +105,25 @@ def scales(specs):
     return sc
 
 
-def predictor(cost, sc):
+CALIB = ("#calib", "-")
+
+
+def predictor(cost, sc, stamps=None, calib=1.0):
+    """an item's predicted seconds: the cost file's, scaled by the calibration where the entry is older than the file's
+    last run (stamps: read_cost_stamps), else the static estimate times --scale"""
+    st, top = stamps if stamps else ({}, 0)
+
     def est(g, iid, e):
         c = cost.get((g, iid))
-        return float(c) if c is not None else float(e) * sc.get(g, sc[""])
+        if c is None:
+            return float(e) * sc.get(g, sc[""]) * calib
+        return float(c) * (calib if st.get((g, iid), 0) < top else 1.0)
     return est
+
+
+def calibration(cost):
+    c = cost.get(CALIB)
+    return float(c) if c else 1.0
 
 
 def group_order(items):
@@ -96,7 +137,11 @@ def group_order(items):
 def coverage(a):
     """the per-group coverage of what ran: the sample's items (items out) whose pq_results.tsv verdict is PASS or FAIL,
     against the full gate's items (items in), weights as predicted"""
-    est = predictor(pqlib.read_cost(a.cost) if a.cost else {}, scales(a.scale))
+    cost0 = pqlib.read_cost(a.cost) if a.cost else {}
+    stamps0 = pqlib.read_cost_stamps(a.cost) if a.cost else ({}, 0)
+    calib0 = calibration(cost0)
+    cost0.pop(CALIB, None)
+    est = predictor(cost0, scales(a.scale), stamps0, calib0)
     full = read_items(a.items_in)
     samp = read_items(a.items_out)
     res = {}
@@ -117,6 +162,38 @@ def coverage(a):
     wran = sum(w(it) for it in ran)
     print(f"sample: ran {len(ran)} of {len(full)} items, {100.0 * wran / wfull if wfull else 0:.1f} % of the weight "
           f"({wran:.0f} of {wfull:.0f} predicted s); {len(dropped)} optional items not started (the deadline)")
+    ends = []
+    for line in open(a.coverage):
+        f = line.rstrip("\n").split("\t")
+        if len(f) >= 7 and f[2] in ("PASS", "FAIL"):
+            ends.append(float(f[6]))
+    J = a.jobs or pqlib.default_jobs()
+    wsamp = sum(w(it) for it in samp)
+    pole = max((float(it[2]) for it in samp), default=0.0)
+    # the calibration for the next run (MT1): the measured wall of the items that ran with an old cost entry against their
+    # (uncalibrated) entries, written into the gate's cost file (--calib-out, the cost file the queue just rewrote)
+    if a.calib_out:
+        # the items predicted from anything but a fresh entry (an old entry or a static estimate): their measured wall
+        # against the sample's prediction (the items file's estimate column, already calibrated by calib0)
+        pred = {(it[0], it[1]): float(it[2]) for it in samp}
+        num = den = 0.0
+        for line in open(a.coverage):
+            f = line.rstrip("\n").split("\t")
+            k = (f[0], f[1]) if len(f) >= 4 else None
+            if k and f[2] in ("PASS", "FAIL") and k in pred and not (k in cost0 and stamps0[0].get(k, 0) >= stamps0[1] > 0):
+                num += float(f[3])
+                den += pred[k]
+        if den > 0:
+            new = max(0.05, min(20.0, calib0 * num / den))
+            rows = [l for l in open(a.calib_out) if not l.startswith(CALIB[0] + "\t")] if os.path.exists(a.calib_out) else []
+            with open(a.calib_out + ".tmp", "w") as o:
+                o.writelines(rows)
+                o.write(f"{CALIB[0]}\t{CALIB[1]}\t{new:.4f}\t0\n")
+            os.replace(a.calib_out + ".tmp", a.calib_out)
+            print(f"sample: calibration for the next run {new:.3f} (measured {num:.0f} s against {den:.0f} s of old cost entries)")
+    if ends:
+        print(f"sample: wall predicted {max(wsamp / J / 0.9, pole):.0f} s (the sample's predicted CPU / J / 0.9, or its "
+              f"longest item {pole:.0f} s), actual {max(ends):.0f} s (the queue's last item end)")
     for g in group_order(full):
         n = sum(1 for it in full if it[0] == g)
         wg = sum(w(it) for it in full if it[0] == g)
@@ -140,8 +217,11 @@ def main():
     ap.add_argument("--every", default="")
     ap.add_argument("--prefix", action="append", default=[])
     ap.add_argument("--case-key", default="render", choices=("render", "stream"))
+    ap.add_argument("--unit", default="family", choices=("family", "case"))
     ap.add_argument("--scale", action="append", default=[])
     ap.add_argument("--coverage", default="")
+    ap.add_argument("--calib-out", default="")
+    # (--jobs is read by --coverage too: the predicted wall)
     ap.add_argument("items_in")
     ap.add_argument("items_out")
     a = ap.parse_args()
@@ -154,7 +234,10 @@ def main():
     items = read_items(a.items_in)
     cost = pqlib.read_cost(a.cost) if a.cost else {}
     sc = scales(a.scale)
-    pred = predictor(cost, sc)
+    stamps = pqlib.read_cost_stamps(a.cost) if a.cost else ({}, 0)
+    calib = calibration(cost)
+    cost.pop(CALIB, None)
+    pred = predictor(cost, sc, stamps, calib)
 
     def est(it):
         return pred(it[0], it[1], it[2])
@@ -193,11 +276,31 @@ def main():
         if it[0] in every:
             g = "" if a.case_key == "stream" else it[0]
             by_case.setdefault((g, case_of(it[1], a.case_key)), []).append(i)
-    for (g, c), idx in sorted(by_case.items()):
-        if any(keep[i] for i in idx):
-            continue
-        i = idx[rnd.randrange(len(idx))]
-        keep[i], why[i] = True, "case"
+    over = []
+    over_fam = set()        # those families: none of their items (in any group) is drawn at random either
+    if a.unit == "family":
+        by_fam = {}
+        for (g, c), idx in sorted(by_case.items()):
+            by_fam.setdefault((g, family_of(c)), []).extend(idx)
+        for (g, fam), idx in sorted(by_fam.items()):
+            if any(keep[i] for i in idx):
+                continue
+            cheap = min(est(items[k]) for k in idx)
+            if cheap > 0.8 * a.budget:
+                over.append(f"{g}:{fam} ({cheap:.0f} s)")
+                over_fam.add(fam)
+                continue
+            fit = [i for i in idx if est(items[i]) <= min(0.5 * a.budget, max(2.0 * cheap, 120.0))]
+            i = fit[rnd.randrange(len(fit))] if fit else min(idx, key=lambda k: est(items[k]))
+            keep[i], why[i] = True, "family"
+        nfam = len(by_fam) - len(over)
+    else:
+        for (g, c), idx in sorted(by_case.items()):
+            if any(keep[i] for i in idx):
+                continue
+            i = idx[rnd.randrange(len(idx))]
+            keep[i], why[i] = True, "case"
+        nfam = 0
     for g, R in prefix.items():
         for i, it in enumerate(items):
             if it[0] != g or not keep[i] or why[i] == "always" or "--renders" in it[6]:
@@ -223,6 +326,10 @@ def main():
     rnd.shuffle(rest)
     for i in rest:
         c = est(items[i]) * float(items[i][3])
+        if est(items[i]) > 0.8 * a.budget:
+            continue
+        if over_fam and family_of(case_of(items[i][1], a.case_key)) in over_fam:
+            continue
         if used + c <= budget_cpu:
             keep[i], why[i] = True, "random"
             used += c
@@ -240,13 +347,22 @@ def main():
                     oo.write(f"{it[0]}\t{it[1]}\n")
     nk = sum(keep)
     wk = sum(est(out_items[i]) * float(out_items[i][3]) for i in range(len(items)) if keep[i])
+    pole = max((est(out_items[i]) for i in range(len(items)) if keep[i]), default=0.0)
     print(f"sample: seed {a.seed}: {nk} of {len(items)} items, {100.0 * wk / total if total else 0:.1f} % of the weight "
           f"({wk:.0f} of {total:.0f} predicted CPU s); budget {a.budget:.0f} s wall at J {J} ({budget_cpu:.0f} CPU s), "
-          f"predicted wall >= {wk / J:.0f} s")
+          f"predicted wall {max(wk / J / 0.9, pole):.0f} s (CPU / J / 0.9, or the longest item {pole:.0f} s)"
+          + (f"; {nfam} case families of the --every groups, each touched" if a.unit == "family" else ""))
+    nstale = sum(1 for i in range(len(items)) if keep[i] and (out_items[i][0], out_items[i][1]) in cost and
+                 stamps[0].get((out_items[i][0], out_items[i][1]), 0) < stamps[1])
+    print(f"sample: calibration {calib:.3f} on the {nstale} drawn items whose cost entry is older than the gate's last run "
+          f"(MT1: measured / predicted of such items in the last run)")
     print(f"sample: predictions: {nk - nstatic} items from the cost file ({os.path.relpath(a.cost) if a.cost else 'none'}), {nstatic} from static "
           f"estimates (scale {', '.join(f'{g or 'all'} {x:g}' for g, x in sc.items())})"
           + ("; no cost file: the first run's predictions are rough, the deadline holds the optional items" if not cost
              else ""))
+    if over:
+        print(f"sample: {len(over)} case families whose cheapest item alone is predicted over 0.8 x the budget, left to "
+              f"the exhaustive run: {', '.join(over)}")
     if mandatory > budget_cpu:
         print(f"sample: WARNING: the mandatory items alone are predicted at {mandatory:.0f} CPU s, over the budget's "
               f"{budget_cpu:.0f} (>= {mandatory / J:.0f} s wall at J {J}): no optional item drawn")

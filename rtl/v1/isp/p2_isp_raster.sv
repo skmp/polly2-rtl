@@ -17,6 +17,9 @@
 //   depth   BLOCK and REG are a row base plus lane offsets on one 30-bit accumulator: v_i = base_j + i sx,
 //           base_j = base_0 + j sy, BLOCK base_0 = S, sx = 2 DX, sy = 2 DY (half units of G); REG base_0 = r0,
 //           sx = sa 2^25 + fa, sy = sb 2^25 + fb (mod 2^30); set at the take to base_0 + jf sy; CONST the key
+//   MV_GAP  a volume's closing triangle (sum_op OR / AND: the descriptor whose rows fold the volume's summary into the
+//           stencil, p2_isp_pix) holds the stepper MV_GAP clocks after its last row before the next descriptor is taken
+//           (MT1: fitted once on the 2-triangle volume, docs/timing.md 12; ARCHITECTURE 3.4.5, 6; GAP T2: the 65th clock)
 module p2_isp_raster
   import p2_pkg::*;
   import p2_regs_pkg::*;
@@ -41,6 +44,7 @@ module p2_isp_raster
   // no descriptor being stepped and no row in the output register (p2_isp_ctl's walk end, M6)
   output logic                         idle
 );
+  localparam int MV_GAP = 1;    // clocks after a closing triangle's last row (MT1 fit, docs/timing.md 12)
   localparam int AW = P2_EDGE_LANE_BITS;
   localparam int TW = P2_ZT_T_BITS;
   typedef logic signed [AW-1:0] e_t;
@@ -49,12 +53,15 @@ module p2_isp_raster
   // ---------------------------------------------------------------------------------------------- the row counter
   logic                    act;
   logic [P2_TILE_LOG2-1:0] j, jl;
-  logic                    adv, last, take;
-  assign adv    = act && (!row_v || out_rdy);
-  assign last   = j == jl;
-  assign rd_rdy = !act || (adv && last);
-  assign take   = rd_v && rd_rdy && rd.rows_v;
-  assign idle   = !act && !row_v;
+  logic                    adv, last, take, gap_end;
+  logic [1:0]              gap;        // MV_GAP - 1 clocks left after a closing triangle's first gap clock
+  p2_sum_op_t              d_sum;
+  assign adv     = act && (!row_v || out_rdy);
+  assign last    = j == jl;
+  assign gap_end = d_sum == P2_SUM_NONE || MV_GAP == 0;
+  assign rd_rdy  = (!act && gap == '0) || (adv && last && gap_end);
+  assign take    = rd_v && rd_rdy && rd.rows_v;
+  assign idle    = !act && !row_v && gap == '0;
 
   // the descriptor's fields that ride with the rows
   logic        kill;
@@ -62,7 +69,6 @@ module p2_isp_raster
   p2_rm_t      d_rm;
   logic [2:0]  d_dm;
   logic        d_zw;
-  p2_sum_op_t  d_sum;
 
   // ---------------------------------------------------------------------------------------------- the edges
   p2_edge_t [3:0] ed;
@@ -126,7 +132,10 @@ module p2_isp_raster
     if (rst) begin
       act   <= 1'b0;
       row_v <= 1'b0;
+      gap   <= '0;
     end else begin
+      if (gap != '0)
+        gap <= gap - 2'd1;
       if (adv) begin
         row_v          <= 1'b1;
         row_j          <= j;
@@ -149,8 +158,11 @@ module p2_isp_raster
               dead[q] <= 1'b1;
           end
         end
-        if (last)
+        if (last) begin
           act <= 1'b0;
+          if (!gap_end)
+            gap <= 2'(MV_GAP - 1);
+        end
       end else if (out_rdy)
         row_v <= 1'b0;
       if (take) begin

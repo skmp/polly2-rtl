@@ -30,3 +30,152 @@ cut    | diff    | isp | cut 2 0 0 0 - cut 2 1 0 0
 cut    | diff    | isp | cut 3 0 0 0 - cut 3 1 0 0
 cut    | diff    | isp | cut 4 0 0 0 - cut 4 1 0 0
 cut    | diff    | isp | cut 5 0 0 0 - cut 5 1 0 0
+
+# ---- MT1 (make timing T=isp; docs/timing.md 12; PLAN MT1): the ISP per object, the quad-by-height table, the modifier
+# volumes, the list pointers. Per object: the least-squares slope of the TSP's bit over N objects (tim 3.2, REPORT "ISP",
+# tables.txt 3), within 0.1 clk an object. The scenes with no entry in front (behind / never / pass, the tile alone: the
+# TSP's bit moves by the ISP's time) for every object but the thin quad (8, T2) and the strip of six (11, T2).
+# triangle 8x8 (16)
+isp    | slope   | tsp | 64 = behind 0 64 0 0 - behind 0 0 0 0 | 128 = behind 0 128 0 0 - behind 0 0 0 0 | 256 = behind 0 256 0 0 - behind 0 0 0 0
+isp    | slope   | tsp | 64 = never 0 64 0 0 - never 0 0 0 0 | 256 = never 0 256 0 0 - never 0 0 0 0
+isp    | slope   | tsp | 64 = pass 0 64 0 0 - pass 0 0 0 0 | 256 = pass 0 256 0 0 - pass 0 0 0 0
+# quad 8x8 = strip of two (34)
+isp    | slope   | tsp | 64 = behind 1 64 0 0 - behind 1 0 0 0 | 128 = behind 1 128 0 0 - behind 1 0 0 0 | 256 = behind 1 256 0 0 - behind 1 0 0 0
+isp    | slope   | tsp | 64 = never 1 64 0 0 - never 1 0 0 0 | 256 = never 1 256 0 0 - never 1 0 0 0
+isp    | slope   | tsp | 64 = pass 1 64 0 0 - pass 1 0 0 0 | 256 = pass 1 256 0 0 - pass 1 0 0 0
+# sprite 8x8 (19)
+isp    | slope   | tsp | 64 = behind 2 64 0 0 - behind 2 0 0 0 | 128 = behind 2 128 0 0 - behind 2 0 0 0 | 256 = behind 2 256 0 0 - behind 2 0 0 0
+isp    | slope   | tsp | 64 = never 2 64 0 0 - never 2 0 0 0 | 256 = never 2 256 0 0 - never 2 0 0 0
+isp    | slope   | tsp | 64 = pass 2 64 0 0 - pass 2 0 0 0 | 256 = pass 2 256 0 0 - pass 2 0 0 0
+# textured quad (34)
+isp    | slope   | tsp | 64 = behind 3 64 0 0 - behind 3 0 0 0 | 128 = behind 3 128 0 0 - behind 3 0 0 0 | 256 = behind 3 256 0 0 - behind 3 0 0 0
+isp    | slope   | tsp | 64 = never 3 64 0 0 - never 3 0 0 0 | 256 = never 3 256 0 0 - never 3 0 0 0
+isp    | slope   | tsp | 64 = pass 3 64 0 0 - pass 3 0 0 0 | 256 = pass 3 256 0 0 - pass 3 0 0 0
+# textured quad, offset (34)
+isp    | slope   | tsp | 64 = behind 4 64 0 0 - behind 4 0 0 0 | 128 = behind 4 128 0 0 - behind 4 0 0 0 | 256 = behind 4 256 0 0 - behind 4 0 0 0
+isp    | slope   | tsp | 64 = never 4 64 0 0 - never 4 0 0 0 | 256 = never 4 256 0 0 - never 4 0 0 0
+isp    | slope   | tsp | 64 = pass 4 64 0 0 - pass 4 0 0 0 | 256 = pass 4 256 0 0 - pass 4 0 0 0
+# quad 1x1 (34)
+isp    | slope   | tsp | 64 = behind 5 64 0 0 - behind 5 0 0 0 | 128 = behind 5 128 0 0 - behind 5 0 0 0 | 256 = behind 5 256 0 0 - behind 5 0 0 0
+isp    | slope   | tsp | 64 = never 5 64 0 0 - never 5 0 0 0 | 256 = never 5 256 0 0 - never 5 0 0 0
+isp    | slope   | tsp | 64 = pass 5 64 0 0 - pass 5 0 0 0 | 256 = pass 5 256 0 0 - pass 5 0 0 0
+# quad 32x32 (64: the rows)
+isp    | slope   | tsp | 64 = behind 6 64 0 0 - behind 6 0 0 0 | 128 = behind 6 128 0 0 - behind 6 0 0 0 | 256 = behind 6 256 0 0 - behind 6 0 0 0
+isp    | slope   | tsp | 64 = never 6 64 0 0 - never 6 0 0 0 | 256 = never 6 256 0 0 - never 6 0 0 0
+isp    | slope   | tsp | 64 = pass 6 64 0 0 - pass 6 0 0 0 | 256 = pass 6 256 0 0 - pass 6 0 0 0
+# quad 32x1 (34)
+isp    | slope   | tsp | 64 = behind 7 64 0 0 - behind 7 0 0 0 | 128 = behind 7 128 0 0 - behind 7 0 0 0 | 256 = behind 7 256 0 0 - behind 7 0 0 0
+isp    | slope   | tsp | 64 = never 7 64 0 0 - never 7 0 0 0 | 256 = never 7 256 0 0 - never 7 0 0 0
+isp    | slope   | tsp | 64 = pass 7 64 0 0 - pass 7 0 0 0 | 256 = pass 7 256 0 0 - pass 7 0 0 0
+# sprite 32x32 (32: the rows)
+isp    | slope   | tsp | 64 = behind 9 64 0 0 - behind 9 0 0 0 | 128 = behind 9 128 0 0 - behind 9 0 0 0 | 256 = behind 9 256 0 0 - behind 9 0 0 0
+isp    | slope   | tsp | 64 = never 9 64 0 0 - never 9 0 0 0 | 256 = never 9 256 0 0 - never 9 0 0 0
+isp    | slope   | tsp | 64 = pass 9 64 0 0 - pass 9 0 0 0 | 256 = pass 9 256 0 0 - pass 9 0 0 0
+# sprite 1x1 (19)
+isp    | slope   | tsp | 64 = behind 10 64 0 0 - behind 10 0 0 0 | 128 = behind 10 128 0 0 - behind 10 0 0 0 | 256 = behind 10 256 0 0 - behind 10 0 0 0
+isp    | slope   | tsp | 64 = never 10 64 0 0 - never 10 0 0 0 | 256 = never 10 256 0 0 - never 10 0 0 0
+isp    | slope   | tsp | 64 = pass 10 64 0 0 - pass 10 0 0 0 | 256 = pass 10 256 0 0 - pass 10 0 0 0
+# triangle of half a pixel (16)
+isp    | slope   | tsp | 64 = behind 12 64 0 0 - behind 12 0 0 0 | 128 = behind 12 128 0 0 - behind 12 0 0 0 | 256 = behind 12 256 0 0 - behind 12 0 0 0
+isp    | slope   | tsp | 64 = never 12 64 0 0 - never 12 0 0 0 | 256 = never 12 256 0 0 - never 12 0 0 0
+isp    | slope   | tsp | 64 = pass 12 64 0 0 - pass 12 0 0 0 | 256 = pass 12 256 0 0 - pass 12 0 0 0
+# the quad-by-height table (tables.txt 3, one entry in front: the slope of the scene over 64 and 256 quads): 32 wide, 34 up
+# to 16 lines, then 36, 42, 50, 58, 64 at 17, 20, 24, 28, 32 (2 x (rows + 1): the raster's row a clock past the setup); 1
+# wide up to 16 lines (34; past 16 the thin-triangle rows rule, GAP T2, reported below); an 8x8 quad at ten places (34)
+isp    | slope   | tsp | 64 = isp 32 1 0 64 | 256 = isp 32 1 0 256
+isp    | slope   | tsp | 64 = isp 32 2 0 64 | 256 = isp 32 2 0 256
+isp    | slope   | tsp | 64 = isp 32 4 0 64 | 256 = isp 32 4 0 256
+isp    | slope   | tsp | 64 = isp 32 8 0 64 | 256 = isp 32 8 0 256
+isp    | slope   | tsp | 64 = isp 32 12 0 64 | 256 = isp 32 12 0 256
+isp    | slope   | tsp | 64 = isp 32 16 0 64 | 256 = isp 32 16 0 256
+isp    | slope   | tsp | 64 = isp 32 17 0 64 | 256 = isp 32 17 0 256
+isp    | slope   | tsp | 64 = isp 32 20 0 64 | 256 = isp 32 20 0 256
+isp    | slope   | tsp | 64 = isp 32 24 0 64 | 256 = isp 32 24 0 256
+isp    | slope   | tsp | 64 = isp 32 28 0 64 | 256 = isp 32 28 0 256
+isp    | slope   | tsp | 64 = isp 32 32 0 64 | 256 = isp 32 32 0 256
+isp    | slope   | tsp | 64 = isp 1 1 0 64 | 256 = isp 1 1 0 256
+isp    | slope   | tsp | 64 = isp 1 2 0 64 | 256 = isp 1 2 0 256
+isp    | slope   | tsp | 64 = isp 1 4 0 64 | 256 = isp 1 4 0 256
+isp    | slope   | tsp | 64 = isp 1 8 0 64 | 256 = isp 1 8 0 256
+isp    | slope   | tsp | 64 = isp 1 12 0 64 | 256 = isp 1 12 0 256
+isp    | slope   | tsp | 64 = isp 1 16 0 64 | 256 = isp 1 16 0 256
+isp    | slope   | tsp | 64 = isp 8 8 0 64 | 256 = isp 8 8 0 256
+isp    | slope   | tsp | 64 = isp 8 8 8 64 | 256 = isp 8 8 8 256
+isp    | slope   | tsp | 64 = isp 8 8 12 64 | 256 = isp 8 8 12 256
+isp    | slope   | tsp | 64 = isp 8 8 16 64 | 256 = isp 8 8 16 256
+isp    | slope   | tsp | 64 = isp 8 8 24 64 | 256 = isp 8 8 24 256
+isp    | slope   | tsp | 64 = isp 8 8 1536 64 | 256 = isp 8 8 1536 256
+isp    | slope   | tsp | 64 = isp 8 8 1544 64 | 256 = isp 8 8 1544 256
+isp    | slope   | tsp | 64 = isp 8 8 1548 64 | 256 = isp 8 8 1548 256
+isp    | slope   | tsp | 64 = isp 8 8 1552 64 | 256 = isp 8 8 1552 256
+isp    | slope   | tsp | 64 = isp 8 8 1560 64 | 256 = isp 8 8 1560 256
+# a textured quad, one with an offset colour (34); a triangle culled by its winding and one culled as too small (15.05 - 15.1:
+# REPORT and tables.txt 3 give them by the ISP's bit: with the entry in front the TSP's bit hides part of the first 64)
+isp    | slope   | tsp | 64 = prim 2 0 0 64 | 256 = prim 2 0 0 256
+isp    | slope   | tsp | 64 = prim 3 0 0 64 | 256 = prim 3 0 0 256
+isp    | slope   | isp | 64 = prim 4 0 0 64 | 256 = prim 4 0 0 256
+isp    | slope   | isp | 64 = prim 6 0 0 64 | 256 = prim 6 0 0 256
+# the modifier volumes: MV_GAP fitted once on the 2-triangle volume (the second of mvn 0, inside: 65; make timing-fit T=isp),
+# then every further volume: the difference of 8 volumes against 1 (7 volumes) of the four variants (background or a sprite
+# under the volume, closed inside or outside: the same ISP work, repeats of one difference; their spread, 449 .. 464, is
+# beyond the single difference's 5), the mean within 5
+isp    | fitdiff | tsp | mvn 0 2 1 0 - mvn 0 1 1 0
+isp    | mdiff   | tsp | mvn 0 8 1 0 - mvn 0 1 1 0 | mvn 0 8 2 0 - mvn 0 1 2 0 | mvn 1 8 1 0 - mvn 1 1 1 0 | mvn 1 8 2 0 - mvn 1 1 2 0
+isp    | mdiff   | tsp | mvn 0 4 1 0 - mvn 0 2 1 0 | mvn 0 4 2 0 - mvn 0 2 2 0 | mvn 1 4 1 0 - mvn 1 2 1 0 | mvn 1 4 2 0 - mvn 1 2 2 0
+# a pointer to an empty list (tim 3.1, 3.1a; tables.txt 1: 28, 28, 31, 25, 28 in the order OP, OM, TR, TM, PT): single
+# differences of the TSP's bit
+isp    | diff    | tsp | lists 1 0 0 0 - lists 0 0 0 0
+isp    | diff    | tsp | lists 2 0 0 0 - lists 1 0 0 0
+isp    | diff    | tsp | lists 3 0 0 0 - lists 2 0 0 0
+isp    | diff    | tsp | lists 4 0 0 0 - lists 3 0 0 0
+isp    | diff    | tsp | lists 5 0 0 0 - lists 4 0 0 0
+# reported, not gated (PLAN MT1: until T2 / T1; docs/timing.md 12): strips of 1 .. 6 (16, 34, 53, 68, 87, 102; the TA's
+# objects: arrays of single triangles and strips of two), sprites and triangles with the entry in front (18.8, 15.85), the
+# thin quads (1 wide, 17 .. 32 lines), the first objects, a one-triangle volume, the first volume
+isp    | rslope  | tsp | 64 = strip 1 0 0 64 | 256 = strip 1 0 0 256
+isp    | rslope  | tsp | 64 = strip 2 0 0 64 | 256 = strip 2 0 0 256
+isp    | rslope  | tsp | 64 = strip 3 0 0 64 | 256 = strip 3 0 0 256
+isp    | rslope  | tsp | 64 = strip 4 0 0 64 | 256 = strip 4 0 0 256
+isp    | rslope  | tsp | 64 = strip 5 0 0 64 | 256 = strip 5 0 0 256
+isp    | rslope  | tsp | 64 = strip 6 0 0 64 | 256 = strip 6 0 0 256
+isp    | rslope  | isp | 64 = prim 0 0 0 64 | 256 = prim 0 0 0 256
+isp    | rslope  | isp | 64 = prim 1 0 0 64 | 256 = prim 1 0 0 256
+isp    | rslope  | isp | 64 = prim 5 0 0 64 | 256 = prim 5 0 0 256
+isp    | rslope  | tsp | 64 = behind 8 64 0 0 - behind 8 0 0 0 | 256 = behind 8 256 0 0 - behind 8 0 0 0
+isp    | rslope  | tsp | 64 = behind 11 64 0 0 - behind 11 0 0 0 | 256 = behind 11 256 0 0 - behind 11 0 0 0
+isp    | rslope  | tsp | 64 = never 8 64 0 0 - never 8 0 0 0 | 256 = never 8 256 0 0 - never 8 0 0 0
+isp    | rslope  | tsp | 64 = never 11 64 0 0 - never 11 0 0 0 | 256 = never 11 256 0 0 - never 11 0 0 0
+isp    | rslope  | tsp | 64 = pass 8 64 0 0 - pass 8 0 0 0 | 256 = pass 8 256 0 0 - pass 8 0 0 0
+isp    | rslope  | tsp | 64 = pass 11 64 0 0 - pass 11 0 0 0 | 256 = pass 11 256 0 0 - pass 11 0 0 0
+isp    | rslope  | tsp | 64 = isp 1 17 0 64 | 256 = isp 1 17 0 256
+isp    | rslope  | tsp | 64 = isp 1 20 0 64 | 256 = isp 1 20 0 256
+isp    | rslope  | tsp | 64 = isp 1 24 0 64 | 256 = isp 1 24 0 256
+isp    | rslope  | tsp | 64 = isp 1 28 0 64 | 256 = isp 1 28 0 256
+isp    | rslope  | tsp | 64 = isp 1 32 0 64 | 256 = isp 1 32 0 256
+isp    | rabs    | tsp | behind 0 1 0 0
+isp    | rabs    | tsp | behind 0 2 0 0
+isp    | rabs    | tsp | behind 0 4 0 0
+isp    | rabs    | tsp | behind 0 8 0 0
+isp    | rabs    | tsp | behind 0 16 0 0
+isp    | rabs    | tsp | behind 0 32 0 0
+isp    | rabs    | tsp | behind 0 64 0 0
+isp    | rabs    | tsp | behind 0 256 0 0
+isp    | rabs    | tsp | behind 1 1 0 0
+isp    | rabs    | tsp | behind 1 2 0 0
+isp    | rabs    | tsp | behind 1 4 0 0
+isp    | rabs    | tsp | behind 1 8 0 0
+isp    | rabs    | tsp | behind 1 16 0 0
+isp    | rabs    | tsp | behind 1 32 0 0
+isp    | rabs    | tsp | behind 1 64 0 0
+isp    | rabs    | tsp | behind 1 256 0 0
+isp    | rabs    | tsp | behind 2 1 0 0
+isp    | rabs    | tsp | behind 2 2 0 0
+isp    | rabs    | tsp | behind 2 4 0 0
+isp    | rabs    | tsp | behind 2 8 0 0
+isp    | rabs    | tsp | behind 2 16 0 0
+isp    | rabs    | tsp | behind 2 32 0 0
+isp    | rabs    | tsp | behind 2 64 0 0
+isp    | rabs    | tsp | behind 2 256 0 0
+isp    | rdiff   | tsp | mvn 0 1 1 0 - bgonly 0 0 0 0
+isp    | rdiff   | tsp | mvtri 0 1 0 0 - bgonly 0 0 0 0
+isp    | rabs    | isp | bgonly 0 0 0 0

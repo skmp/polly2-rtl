@@ -19,7 +19,8 @@
 //
 // Cycle [M tim 3.2; I the structure]:
 //   - a primitive takes its program's length (the scheduler's: TRI 16, QUAD 18, MODIFIER TRI 16 at the ARCHITECTURE 6
-//     parameters; measured 16 a triangle, 19 a sprite);
+//     parameters; measured 16 a triangle, 19 a sprite) after its corner loads (MT1, the input port below: a quad's
+//     fourth corner +1 = 19, a strip's odd triangle +2 = a strip of two 34; ARCHITECTURE 3.4.4 As built (MT1));
 //   - a culled or bad primitive skips the hand-off step: its program ends one step early (measured 15.05 - 15.1), the
 //     cull's verdict being readable in the step before (the generator checks it). Everything is computed all the same;
 //   - a MODIFIER triangle with VolumeMode 1 or 2 (a volume's closing triangle) that is culled or has a bad corner is
@@ -84,6 +85,7 @@ module p2_isp_setup
   } pr;
   logic [3:0]                cbad_x, cbad_y; // FromBits `bad` of each corner's x, y
 
+  logic [1:0] ld_n;                // the corner loads still to come (the input port, below)
   logic ho_full, ho_push, ho_pop;
   logic s_skip, s_hand, adv, done, take;
   logic culled, bad, flip, kill_d, modvol;
@@ -94,7 +96,7 @@ module p2_isp_setup
   assign s_hand  = act && pc == len - P2_ISP_PC_BITS'(1);
   assign s_skip  = act && pc == len - P2_ISP_PC_BITS'(2) && (bad || culled) && !kill_d;
   assign ho_push = s_hand && (!ho_full || ho_pop);
-  assign adv     = act && (!s_hand || ho_push);
+  assign adv     = act && ld_n == '0 && (!s_hand || ho_push);
   assign done    = s_skip || ho_push;
   assign asm_rdy = !act || done;
   assign take    = asm_v && asm_rdy;
@@ -177,6 +179,19 @@ module p2_isp_setup
     end
   end
 
+  // the input port: three corners a clock, in the order they lie in the vertex buffer (v[i], v[i+1], v[i+2]); a quad's
+  // fourth corner comes in a second clock; a strip's odd triangle, whose first two corners are swapped (v[i+1], v[i],
+  // v[i+2]), takes its corners one a clock. Step 0 follows the last load.
+  logic [1:0] in_ld;
+  always_comb begin
+    if (asm_i.quad)
+      in_ld = 2'd1;
+    else if (asm_i.tag.tag_offset[0])
+      in_ld = 2'd2;
+    else
+      in_ld = 2'd0;
+  end
+
   // the render's registers as the primitive's accept found them (they are constant over a render; a register write
   // between two primitives takes effect at a primitive's boundary)
   logic [31:0] cull_val_q, perp_val_q;
@@ -184,15 +199,19 @@ module p2_isp_setup
   logic [2:0][22:0] frac;
   always_ff @(posedge clk) begin
     if (rst) begin
-      act <= 1'b0;
+      act  <= 1'b0;
+      ld_n <= '0;
     end else begin
+      if (act && ld_n != '0)
+        ld_n <= ld_n - 2'd1;
       if (adv)
         pc <= pc + P2_ISP_PC_BITS'(1);
       if (done)
         act <= 1'b0;
       if (take) begin
-        act <= 1'b1;
-        pc  <= '0;
+        act  <= 1'b1;
+        pc   <= '0;
+        ld_n <= in_ld;
       end
     end
     if (take) begin

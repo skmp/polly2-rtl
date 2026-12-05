@@ -16,7 +16,14 @@ The spec (tb/timing/gate.txt), one check a line, "|"-separated:
     <group> | slope | <field> | <x> = <key A> - <key B> | <x> = ...   the least-squares slopes of (A - B) against x, console
                                                            and RTL, within 0.1 clk an object
     <group> | fitdiff | <field> | <key A> - <key B>         a difference a fit is made on (--fitdiff prints console, rtl
-                                                           and the error; make timing-fit's VR_ROW sweep)
+                                                           and the error; make timing-fit's VR_ROW sweep, MT1's MV_GAP)
+    <group> | mdiff | <field> | <key A> - <key B> | ...     MT1: repeats of one difference (the same work in scenes
+                                                           that differ in what the ISP does not see): |mean console -
+                                                           mean rtl| <= 5
+    <group> | r<kind> | ...                                 reported, not gated (rabs, rdiff, rslope, rmdiff): the same
+                                                           numbers, "reported" instead of PASS / FAIL (PLAN 0 rule 6: a
+                                                           mechanism still GAP)
+A slope's point may also be a single key (<x> = <key>): its value itself (the slope of a scene against its object count).
 <field>: tsp (the TSP's end-of-render bit) or isp (the ISP's). K: --k, else tb/timing/k.txt. A check whose keys the
 console or the RTL lacks fails. Prints a line a check ("<group> <kind> ...: console <c> rtl <r> ...: PASS / FAIL"), then
 "timing: <n> checks, <f> failures" and "timing: PASS" / "FAIL"; exit 1 on a failure. --fit prints "K <value>" (and the
@@ -140,9 +147,13 @@ def main():
         return src.get(key, (None, None))[F[field]]
 
     def pair(src, spec, field):
+        if " - " not in spec:
+            return val(src, norm(spec), field)
         ka, kb = [norm(x) for x in spec.split(" - ")]
         va, vb = val(src, ka, field), val(src, kb, field)
         return None if va is None or vb is None else va - vb
+
+    reported = 0
 
     for l in lines:
         g, kind, field = l[0], l[1], l[2]
@@ -150,7 +161,11 @@ def main():
             continue
         if kind in ("fit", "fitdiff"):
             continue
-        n += 1
+        rep = kind.startswith("r") and kind[1:] in ("abs", "diff", "slope", "mdiff")
+        if rep:
+            kind = kind[1:]
+        else:
+            n += 1
         ok, msg = False, ""
         if kind == "abs":
             key = norm(l[3])
@@ -184,12 +199,26 @@ def main():
                 ok = abs(sc - sr) <= SLOPE
                 msg = (f"{l[3].split('=', 1)[1].strip()} ...: x {','.join(f'{p[0]:g}' for p in pts)}: console {sc:.3f} rtl "
                        f"{sr:.3f} clk an object (within {SLOPE})")
+        elif kind == "mdiff":
+            cs = [pair(C, t, field) for t in l[3:]]
+            rs = [pair(R, t, field) for t in l[3:]]
+            if any(x is None for x in cs + rs) or not cs:
+                msg = f"{l[3]} ...: a number is missing"
+            else:
+                mc, mr = sum(cs) / len(cs), sum(rs) / len(rs)
+                ok = abs(mc - mr) <= DIFF
+                msg = (f"{l[3]} ... ({len(cs)} repeats): console {' '.join(f'{x:g}' for x in cs)} (mean {mc:.2f}) rtl "
+                       f"{' '.join(f'{x:g}' for x in rs)} (mean {mr:.2f}) (within {DIFF})")
         else:
             msg = f"unknown check kind {kind}"
+        if rep:
+            reported += 1
+            print(f"{g} {kind} {field} {msg}: reported ({'within' if ok else 'outside'} the tolerance)")
+            continue
         if not ok:
             fails += 1
         print(f"{g} {kind} {field} {msg}: {'PASS' if ok else 'FAIL'}")
-    print(f"timing: {n} checks, {fails} failures")
+    print(f"timing: {n} checks, {fails} failures" + (f"; {reported} reported" if reported else ""))
     print(f"timing: {'PASS' if fails == 0 and n > 0 else 'FAIL'}")
     return 0 if fails == 0 and n > 0 else 1
 

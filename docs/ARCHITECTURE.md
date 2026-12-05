@@ -462,6 +462,8 @@ Where it differs from the text above:
   `cN_rdy` stays low past that, so the VRAM ports need no ready on their responses (§1.2 as written) and the FIFOs never
   overflow (asserted). A client's reads come back in its own request order whichever half answers first (the
   `order-by-arrival` mutant).
+- MT1: `RSP_N` 16 (the ISP's parameter fetch keeps 16 reads outstanding, `PF_OUT`, §3.4.3 As built (MT1)); the other
+  clients limit themselves as before (OLW_AHEAD 8, the TSP fetch's PF_OUT 8), so only C2's pace changes.
 - A 32-bit request takes half `a[22]`, word `a[21:2]`; bits 23 and up are dropped, which is `pvr_map32`'s 8 MB wrap
   (its static bits are only `a[1:0]` with 8 MB). The 64-bit view (`cN_w64`) takes word `A[22:3]` of both halves.
 - The VRAM model (`tb/common/vram_model.h`, §3.2.1) has a request queue of 4 a half, `VR_LAT` 8, rows of 512 words with
@@ -671,6 +673,24 @@ what follows. Where the tree differs from the text:
   Either mechanism lives in `p2_isp_ctl` (the wait) and `p2_isp_buf` (the sweep), selected by `P2_PTCARRY` (0
   refsw3, 1 K1, 2 K2). Until T12, the carrying cells are expected failures keyed to T12 (PLAN §1.5).
 
+**As built (MT1, docs/timing.md 12).** Before SHADE(OPAQUE) ctl scans the head of every list after the opaque pass that
+has a pointer, in the region array's order: translucent, translucent modifier, punch-through (`S_SCAN`, one
+ObjectListHasPrimitive scan each through olw; the punch-through one was OpInPt's already) [M tim 3.1a: every pointer
+delays the ISP's bit and the first pixel alike, serially, ~30 clk each; tables.txt 1]. A list whose scan found no primitive
+is not read again: its walks (TR_PS, TR_WALK, TR_MOD, the punch-through pass 0) start no read, every other strobe of the
+phase unchanged (the walk would hand nothing on). When neither the punch-through nor the translucent list holds a
+primitive, no later SHADE can cut a run (PT_MV's part is stencil0 && (rendered || OpInPt), nothing rendered; nothing
+valid in a translucent pass), so SHADE(OPAQUE) carries `last` and the entry needs no END (PT_MV's SHADE likewise when
+the translucent list holds none); `cmd_last` is never raised twice in an entry. The later phases run as before (their
+sweeps change the buffer's state: a keep-Z entry after it sees it). The list pointers cost 31 / 31 / 29 / 29 / 29 against
+the console's 28 / 28 / 31 / 25 / 28; MT0's RTL gave 31 / 31 / 34 / 0 / 5 (TR_MOD walked only inside a translucent pass;
+the PT and TR walks after the opaque shade, in the TSP's start; the END null item ~10 clk at the TSP's end). Two
+consequences in `p2_core`: the tile queue takes an entry's tile at its first command after ctl took the entry (not
+after a command with `last`, which the entry's later empty SHADEs would have turned into phantom tiles), and `ev_isp`
+is the last entry's eoe **and** ctl done with that entry (its later phases' sweeps and walks, a long PT_MOD walk
+included, end before the render does: the first try let the next render start under them, 22 frames items with
++vramvary, ssrare / ssvol in every configuration). The ISP's bit on the reference tile: residual -330 (MT0 -375).
+
 #### 3.4.2 `p2_isp_olw`: object list walker
 
 **Function.** Owns isp §5 and §3.2 (lists.cpp `RenderObjectList`, `ObjectListHasPrimitive`).
@@ -710,6 +730,12 @@ what follows. Where the tree differs from the text:
 it stops at the first strip with a mask bit or the first array (`has_prim` = 1) or at end_of_list (0), dropping the words
 read ahead as at a link. The chunk pause is back-pressure only (§3.4.1 as built).
 
+**As built (MT1).** `OLW_BURST` 8: the read-ahead is refilled as one block of 8 consecutive words, requested when every
+word requested before has been consumed [M tim 3.1a: "one list-block fetch each"; G the block size]. MT0's walker requested
+a word whenever one was consumed, so with the parameter fetch (C2, the same half, another VRAM row) between them every
+object pointer changed the row twice (`VR_ROW` 10 each way): 37.7 clk a quad (strip of two) and 70.6 a strip of three against
+the console's 34 and 53.
+
 #### 3.4.3 `p2_isp_pfetch`: parameter fetch and primitive assembly
 
 **Function.** Owns isp §3.3, §3.4 and §3.5 (lists.cpp `RenderTriangleStrip` / `Array` / `QuadArray`,
@@ -748,6 +774,10 @@ a buffer is handed on when its group's last word is in: a strip, or one array pr
 triangles one a clock, an array's primitive, into the `PF_AHEAD` = 2 asm FIFO). A strip's vertices are read up to the
 last one a set mask bit needs (refsw3 decodes all 8: the same corners). An array primitive's tag offset is its block's
 offset from the masked PARAM_BASE in words, cut to 21 bits; its next block follows its last vertex.
+
+**As built (MT1).** `PF_OUT` 16 reads outstanding (8 before), with `p2_mem`'s `RSP_N` 16: at `VR_LAT` 8 and a row change the
+8 left the fetch on the path (19.3 a sprite, 18 its program; quads 37.7) where the console's [M pfetch] says the fetch is
+hidden. With the walker's block reads the ISP's per-object costs are the setup's and the raster's.
 
 #### 3.4.4 `p2_isp_setup`: per-primitive, per-tile setup (precalculation)
 
@@ -907,6 +937,20 @@ cull's determinant being readable there: the generator checks it). A `kill` desc
 - FPU_PERP_VAL triangles: cost GAP (tim §3.2, dreamcast-tests TODO.md item D4). Big edges: cost GAP (T2).
 - The strip alternation is GAP T2.
 
+**As built (MT1, docs/timing.md 12).** The **input port**: the accept loads three corners a clock, in the order they lie in
+the vertex buffer (v[i], v[i+1], v[i+2]); a quad's fourth corner comes in a second clock (QUAD 18 + 1 = **19**, the
+sprite, [M tim 3.2]); a strip's odd triangle, whose first two corners are swapped (RenderTriangleStrip's (v[i+1], v[i],
+v[i+2])), loads one corner a clock (16 + 2 = 18: a strip of two **34**). Step 0 follows the last load (`ld_n`); the
+registers are loaded at the accept as before, so no value changes. The odd triangle is the strip triangle with
+`tag_offset` odd (an array's is 0). With M4's programs (`ISP_NM` 3, `ISP_NA` 3, `L_MUL` 1, `L_ADD` 2, `L_RCP` 2:
+TRI 16, QUAD 18, culled 15) this gives every gated per-object number: triangle 16, culled 15.0 (15.05-15.1 by the ISP's
+bit), sprite 19, strip of two (quad) 34, sprite 32x32 32 and quad 32x32 64 (the rows), the quad-by-height table. It is a
+[G] structure chosen on those numbers (the alternation of ARCHITECTURE's candidates "corner 4 read late" and "the odd
+triangles' corner swap"); T2 decides. Strips: the TA (refsw3-ta, as the console's) writes a strip of k triangles as
+strips of two and, for odd k, one single-triangle array; the console's 16, 34, 53, 68, 87, 102 are then 16, 34, 34 + 19,
+2 x 34, 2 x 34 + 19, 3 x 34: a lone array triangle costs **19** after a strip pair where the RTL gives 16 (and a triangle
+in an array of 16 costs 16 on both): a per-object turnaround of ~19 the RTL lacks. Reported (strips 3 and 5, T2).
+
 #### 3.4.5 `p2_isp_raster`: the row stepper (32 lanes, one tile row a clock)
 
 **Function.** Owns isp §8.4, §8.5 and the per-pixel depth (edge.h `InsideOrdinary`, `RowMask`, `Walk`, `Inside`;
@@ -981,6 +1025,13 @@ depth.h `At`, `NegWord`, `RegDepth`).
 - **Anomaly** [M]: 1-wide quads step fewer rows (~25 at 32 lines). The rule is GAP T2. refsw3's `RowOutside` is a
   software early-out [R]. The default does not skip rows.
 - **Replays** (§3.4.11) enter the hand-off register directly: a replayed primitive costs its rows only.
+
+**As built (MT1).** `MV_GAP` = 1: a descriptor with `sum_op` (a volume's closing triangle, the one whose rows fold the
+summary) holds the stepper one clock after its last row before the next descriptor is taken: 65 a 2-triangle volume
+(32 + 32 + 1). Fitted once on mvn 0 2 - mvn 0 1 (65; `make timing-fit T=isp`: MV_GAP 0 / 1 / 2 / 3 give 64 / 65 / 66 / 67)
+and checked on every further volume: the 7-volume difference of the four repeats (background or sprite under it, closed
+inside or outside) 455 against the console's 449 / 464 / 451 / 449 (mean 453.25). [G the stage: a clock for the
+summary's fold, T2.]
 
 #### 3.4.6 `p2_isp_pix`: fragment rules (32 lanes)
 
@@ -2085,6 +2136,15 @@ agents/dc_powervr/NOTES.md, "Corrections" and "Video path research"):
 | `p2_wout_put`'s 888 straddle in one clock (`both`) | 16 | logic only | the die says nothing |
 | the +occlog / +p2timing / +ztap taps (`p2_core`, `` `ifndef SYNTHESIS ``) | - | simulation only, no logic or RAM in synthesis | - |
 
+**MT1** (PLAN MT1) changes two buffer depths and no grouping or module boundary; the die check (PLAN 0 rule 9,
+agents/dc_powervr/NOTES.md):
+
+| unit (MT1) | die block | agrees | departs, or the die says nothing |
+|---|---|---|---|
+| `p2_mem`'s response FIFOs, `RSP_N` 8 -> 16 words a client and half (32 bits: 12 FIFOs, 6 Kbit, flip-flops or small RAMs), and `p2_isp_pfetch`'s role FIFO, `PF_OUT` 8 -> 16 | 15 texture memory arbiter / VRAM interface (low) | buffers of this size are flip-flops either way; NOTES saw no RAM macro in 15 for them, and 15's standard cells leave room | the die gives no depth; 16 is [G] (the fetch hidden behind the setup, [M pfetch]); T2, T14 |
+| `p2_isp_olw`'s block read (`OLW_BURST`), `p2_isp_setup`'s input port (corner loads), `p2_isp_raster`'s `MV_GAP`, `p2_isp_ctl`'s list-head scans | none of their own (logic: near 15 / 11 / 1's spine / control) | logic only | the die says nothing |
+| the `+isptrace` tap (`p2_core`, `` `ifndef SYNTHESIS ``) | - | simulation only | - |
+
 ## 4. Ordering and hazards: the observable orders and the mechanism that keeps each
 
 | observable order (spec) | mechanism |
@@ -2106,11 +2166,11 @@ agents/dc_powervr/NOTES.md, "Corrections" and "Video path research"):
 
 | measured [M] (tim §) | mechanism | unit | free parameter | probe |
 |---|---|---|---|---|
-| ISP 16 / 15 culled / 19 sprite / strip 19-15 (3.2) | generated setup program; culled skips the hand-off (M4: 16 / 15 / **18**, the sprite one short: 3.4.4) | isp_setup | `ISP_NM`, `ISP_NA`, `L_*` | T2 |
+| ISP 16 / 15 culled / 19 sprite / strip 19-15 (3.2) | generated setup program; culled skips the hand-off (M4: 16 / 15 / **18**, the sprite one short: 3.4.4); **MT1**: the setup's input port, three corners a clock in vertex-buffer order (a quad's fourth +1: 19; a strip's odd triangle, corners swapped, one a clock +2: a strip of two 34); the walker's block reads and the fetch's 16 reads outstanding keep the fetch off the path (3.4.2-3.4.4 As built (MT1)) | isp_setup, olw, pfetch | `ISP_NM`, `ISP_NA`, `L_*` (M4's, checked) | T2 |
 | +1 a line per triangle past 16 lines (3.2) | raster 1 row/clk behind a 1-deep hand-off: `max(16, rows)` | isp_raster | hand-off depth 1 | T2 |
 | thin triangles step ~25 rows of 32 (3.2) | GAP (no row skipping by default) | isp_raster | row-skip rule | T2 |
-| 2-triangle volume 65 (3.2) | 32 rows each (no row range), summary folded; the 65th clock GAP | isp_raster | `MV_GAP` | T2 |
-| list pointer present 20-31 (3.1) | olw's first read through mem + VRAM latency | olw, VRAM model | `VR_LAT` | T1 |
+| 2-triangle volume 65 (3.2) | 32 rows each (no row range), summary folded; **MT1**: `MV_GAP` clocks after a closing triangle's last row (fitted 1) | isp_raster | `MV_GAP` | T2 |
+| list pointer present 20-31 (3.1) | olw's first read through mem + VRAM latency; **MT1**: the translucent, translucent modifier and punch-through heads scanned before SHADE(OPAQUE), serially (tim 3.1a), a list scanned empty not read again, SHADE(OPAQUE) the entry's last when no later list holds a primitive (3.4.1 As built (MT1)) | olw, isp_ctl, VRAM model | `VR_LAT` | T1 |
 | cut 1 clk a run (3.4) | priority encoder, 1 run/clk | isp_cut | — | — |
 | ISP bit 14.6 tiles early; 436 / 443 / 462 / 476 runs left (3.5) | cut blocked by full queues; `ev_isp` at the last accept; §3.5 formula | runq, sort, SRQ, pxq | `RUNQ_N`, `PXQ_PIX`, `PXQ_RUNS` (fitted, MT2) | T3 |
 | order: window 96, drains, passes / tiles apart (3.6) | sorter with the epoch key | sort | — (96 [M]) | T5 |
@@ -2137,11 +2197,14 @@ agents/dc_powervr/NOTES.md, "Corrections" and "Video path research"):
 
 | parameter | initial | evidence | fixed by |
 |---|---|---|---|
-| `SEQ_AHEAD`, `OLW_AHEAD`, `PF_AHEAD` | 2, 8, 2 (as built M12: p2_seq's entry FIFO of 2) | [G] | T1, T2 |
+| `SEQ_AHEAD`, `OLW_AHEAD`, `PF_AHEAD` | 2, 8, 2 (as built M12: p2_seq's entry FIFO of 2; MT1: `OLW_AHEAD` read as one block, `OLW_BURST`) | [G] | T1, T2 |
 | `CTL_T`: clocks a ctl transition | 1 | [G] | T13 |
-| `ISP_NM`, `ISP_NA`, `L_MUL`, `L_ADD`, `L_RCP` (ISP) | 3, 3, 1, 2, 2 (M4): the scheduler gives TRI 16, QUAD 18; no set gives 16 / 19 (3.4.4) | [M] lengths are the check; fitted on the triangle, so the 16 is reported, not gated | T2, MT1 |
+| `ISP_NM`, `ISP_NA`, `L_MUL`, `L_ADD`, `L_RCP` (ISP) | 3, 3, 1, 2, 2 (M4): the scheduler gives TRI 16, QUAD 18; no set gives 16 / 19 (3.4.4). MT1: kept, checked (TRI 16, culled 15; QUAD 18 + the input port's second load = the sprite's 19, 3.4.4 As built (MT1); the sweep's other near sets, 16 / 17, would give 18) | [M] lengths are the check | T2, MT1 |
+| setup input port (MT1) | three corners a clock in vertex-buffer order; a quad's fourth corner a second clock; a strip's odd triangle one corner a clock | [G] chosen to give the sprite's 19 and the strip of two's 34 with M4's programs; strips of 3 and 5 then come 3 short (50 / 84 against 53 / 87: their single-triangle array object, reported) | T2 |
+| `OLW_BURST` (MT1): the walker's block read | 8 words (= `OLW_AHEAD`): a block requested only when the read-ahead is empty | [G]; [M] tim 3.1a "one list-block fetch each"; the RTL's per-word refill changed the VRAM row twice an object (MT0's quads 37.7 a quad) | T1 |
+| `PF_OUT` (ISP fetch), `p2_mem` `RSP_N` (MT1) | 16, 16 (8, 8 before) | [M pfetch] "4 or 8 more words a primitive add ~0 clk": 8 outstanding left the fetch on the path at VR_LAT 8 + a row change | T2, T14 |
 | row-skip rule for thin triangles | none | [M] anomaly | T2 |
-| `MV_GAP`: bubble after a `sum_op` descriptor | 1 | [G] 65 = 64 + 1 | T2 |
+| `MV_GAP`: bubble after a `sum_op` descriptor | 1 (MT1: fitted once on mvn 0 2 - mvn 0 1 = 65, `make timing-fit T=isp`; p2_isp_raster) | [M] 65 the 2-triangle volume | T2 |
 | row barrier form (cut vs next writes) | per row | [G] | T4 |
 | sweep costs (CLEAR, PEEL, PT_*) | 32 clk each (as built M7: 33, a read stage and a write stage) | [G] | T13 |
 | `PCACHE_N`; replay cost; what pcache stores; TR_MOD re-walked; PT replay (vs vertices, vs re-walk) | 256; max(1, rows); descriptors; yes; replay (as built M7: a PT chunk past 256 walks its later passes, ptc full-walk mode) | [I] TR, [G] PT | T13 |

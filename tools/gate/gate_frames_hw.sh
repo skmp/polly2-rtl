@@ -22,7 +22,8 @@
 #   --full (frames-hw-full)  every directory of fit/hw enumerated at gate time (*_races excluded: MT8's), every archived
 #                         set with a reader, every <scene>.hw.png, every vram_out_<scene>.bin, every zdump; the
 #                         configurations of FRAMES_HW_FULL_CFGS ("base vary"). With SAMPLE=<seed> (PLAN 0 rule 10) a seeded
-#                         sample (tools/gate/sample_items.py): every input once in the base configuration where the budget
+#                         sample (tools/gate/sample_items.py): every input family once (MT1: --unit family) in the base
+#                         configuration where the budget
 #                         allows (--every: the base items predicted to fit, the rest and the vary items drawn at random
 #                         while the queue's predicted end stays within SAMPLE_BUDGET, 4000 s; the inputs whose base item
 #                         alone is predicted over FRAMES_HW_MAX_ITEM (SAMPLE_BUDGET) are listed and never drawn), the
@@ -178,7 +179,7 @@ PY
 fi
 gate_queue queue "$items" "${qopt[@]}"
 if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
-  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" \
+  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" --calib-out "$GATE_DIR/cost.txt" --jobs "$J" \
     "$GATE_DIR/items_all.txt" "$items" > "$GATE_DIR/coverage.log"
   while IFS= read -r l; do note "$l"; done < "$GATE_DIR/coverage.log"
 fi

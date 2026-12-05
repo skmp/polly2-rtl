@@ -12,6 +12,10 @@
 #   gate_item <items> <group> <id> <estimate> <slots> <tb|step> <log> <command ...>   appends an item to <items>
 #   gate_mutants <name> <mutants file> [mutants.py options]   tools/gate/mutants.py on $J slots (builds and probe runs on
 #                                     one queue); a step <name>, the verdict of every mutant and the count in the summary
+#   Progress (MT1): gate_queue and gate_mutants pass --progress build/gate/<gate>/progress.txt (one line, overwritten as
+#   the queue goes: i/N, the last, the running ones, elapsed, ETA, failures / catches) and the progress lines ("item i/N
+#   <group> <id> elapsed <s> eta <s>", "mutant i/N <unit>.<id> elapsed <s> eta <s>") reach the gate's output through
+#   descriptor 3 (P2_PROGRESS_FD, opened by gate_begin)
 #   gate_end                          writes build/gate/<gate>/summary.txt (header, the runtime-switch check, one line
 #                                     per step, the time line, "<gate>: PASS" / "FAIL" last), prints the verdict, exits
 #                                     0 / 1
@@ -88,6 +92,10 @@ gate_begin() {
   GATE_LINES=()
   GATE_FAILED=0
   GATE_T0=$(mono_now)
+  # the queues' and the mutants' progress lines (tools/gate/pqlib.py Progress) go to the gate's own output too, through
+  # descriptor 3 (gate_step sends the step's output to its log); build/gate/<gate>/progress.txt has the latest one
+  exec 3>&1
+  export P2_PROGRESS_FD=3
   echo "$GATE_HEADER"
 }
 
@@ -123,7 +131,7 @@ gate_item() {   # gate_item <items file> <group> <id> <estimate> <slots> <tb|ste
 gate_queue() {  # gate_queue <step name> <items file> [pq.py options]
   local name=$1 items=$2; shift 2
   GATE_IN_QUEUE=1 gate_step "$name" python3 "$P2_ROOT/tools/gate/pq.py" --name "$name" --dir "$GATE_DIR" --jobs "$J" \
-    --cost "$GATE_DIR/cost.txt" "$@" "$items"
+    --cost "$GATE_DIR/cost.txt" --progress "$GATE_DIR/progress.txt" "$@" "$items"
   local l
   while IFS= read -r l; do GATE_LINES+=("    $l"); echo "    $l"; done < <(
     grep -E '^[^ ]+: [0-9]+ items, |^[^ ]+: (PASS|FAIL) \(|^[^ ]+: (item .* )?did not pass|^'"$name"': wall ' "$GATE_DIR/$name.log")
@@ -134,7 +142,7 @@ gate_queue() {  # gate_queue <step name> <items file> [pq.py options]
 gate_mutants() {   # gate_mutants <step name> <mutants file> [mutants.py options]: the mutants on one queue of $J slots
   local name=$1 file=$2; shift 2
   GATE_IN_QUEUE=1 gate_step "$name" python3 "$P2_ROOT/tools/gate/mutants.py" "$file" --jobs "$J" \
-    --cost "$GATE_DIR/cost.txt" "$@"
+    --cost "$GATE_DIR/cost.txt" --progress "$GATE_DIR/progress.txt" --step "$GATE $name" "$@"
   local l
   while IFS= read -r l; do GATE_LINES+=("    $l"); echo "    $l"; done < <(
     grep -E ' (caught|SURVIVED|ERROR|passes|CAUGHT)|-mutants: control .*FAIL|of [0-9]+ caught|-mutants: wall ' "$GATE_DIR/$name.log")

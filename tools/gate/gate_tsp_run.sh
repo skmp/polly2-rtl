@@ -103,7 +103,7 @@ if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
 fi
 gate_queue queue "$items" "${qopt[@]}"
 if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
-  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" \
+  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" --calib-out "$GATE_DIR/cost.txt" --jobs "$J" \
     "$GATE_DIR/items_all.txt" "$items" > "$GATE_DIR/coverage.log"
   while IFS= read -r l; do note "$l"; done < "$GATE_DIR/coverage.log"
 fi

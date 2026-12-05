@@ -20,7 +20,8 @@
 //            from the masked PARAM_BASE in words, 21 bits) and tag_offset 0
 //
 // Structure [G PF_AHEAD = 2, ARCHITECTURE 6; T2]:
-//   sequencer   one word request a clock to C2, at most PF_OUT outstanding (each with its role in the role FIFO)
+//   sequencer   one word request a clock to C2, at most PF_OUT outstanding (each with its role in the role FIFO; 16 since
+//               MT1, 8 before: at VR_LAT 8 and a row change 8 left the fetch on the path, ARCHITECTURE 3.4.3 As built)
 //   assembler   the responses in order, into one of two vertex buffers (8 vertices x x, y, z, and the ISP/TSP word);
 //               a buffer is handed to the emitter when its group's last word is in (a strip, or one array primitive)
 //   emitter     a strip's triangles one a clock, an array's primitive, into the asm FIFO (PF_AHEAD) to p2_isp_setup
@@ -55,7 +56,7 @@ module p2_isp_pfetch
   output logic          m_rrdy,
   input  logic [31:0]   m_rdata
 );
-  localparam int PF_OUT   = 8;    // word reads outstanding (p2_mem RSP_N) [G]
+  localparam int PF_OUT   = 16;   // word reads outstanding (p2_mem RSP_N) [G]
   localparam int PF_AHEAD = 2;    // assembled primitives ahead of setup [G] ARCHITECTURE 6
   localparam int OB = $clog2(PF_OUT + 1);
 

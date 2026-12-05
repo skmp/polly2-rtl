@@ -6,7 +6,16 @@
 //             CLRSTATUS (ClearParamStatusBuffer: keep Z keeps the stencil, isp 15 #17)
 //   OP        the opaque list walked as OPAQUE, if the entry has one
 //   OP_MOD    the opaque modifier list walked as MODIFIER, if the entry has both (never with no OP list: isp 15 #18)
-//   OpInPt    the punch-through list scanned (olw ObjectListHasPrimitive): it HOLDS a primitive (isp 11.3; optcull)
+//   SCAN      the heads of the lists after the opaque pass, each that has a pointer, in the region array's order
+//             (translucent, translucent modifier, punch-through), scanned (olw ObjectListHasPrimitive) before
+//             SHADE(OPAQUE) (MT1 [M tim 3.1a: every pointer delays the ISP's bit and the first pixel alike, serially]);
+//             the punch-through scan's answer is OpInPt: the list HOLDS a primitive (isp 11.3; optcull). A list the scan
+//             found without a primitive is not read again: its walks (TR_PS, TR_WALK, TR_MOD, the punch-through pass 0)
+//             start no list read (the walk would hand nothing on; every other strobe of the phase is the same). When
+//             neither the punch-through nor the translucent list holds a primitive, no later SHADE of the entry can cut
+//             a run (PT_MV: stencil0 && (rendered || OpInPt), nothing rendered; TR: nothing valid), so SHADE(OPAQUE) is
+//             the entry's last: it carries `last` (its last run eoe) and the entry needs no END; the later phases run
+//             as before, their SHADEs without `last` (one eoe an entry)
 //   OP_SHADE  SHADE(OPAQUE) (through p2_isp_ctl_tg, a pass-through until T21)
 //   PT        PT_INIT; pcache reset; per chunk c (PT_CHUNK from the second; pcache reset): per pass p, PASS_START (rlp =
 //             rcur), more = 0, the pass's walk: p = 0 a walk through p2_isp_ptc (chunk 0 from the list's start, a later
@@ -140,6 +149,8 @@ module p2_isp_ctl
   logic [23:0] wk_addr;
   p2_rm_t     rm_q;
   logic       opinpt, eoe_sent, ps_wait;
+  logic [1:0] sk;                  // the list scanned (S_SCAN): 0 translucent, 1 translucent modifier, 2 punch-through
+  logic       tr_np, trm_np;       // the translucent / translucent modifier list holds no primitive (its scan)
   logic [15:0] chunk, pass, trpass, pt_shades, pass_tot;
   // the SHADE to issue (S_SH)
   p2_rm_t     sh_rm;
@@ -159,6 +170,15 @@ module p2_isp_ctl
   assign has_tr  = !e.empty[P2_LIST_TR];
   assign has_trm = !e.empty[P2_LIST_TR_MOD];
   assign has_pt  = !e.empty[P2_LIST_PT];
+  logic       sk_has;
+  logic [23:0] sk_addr;
+  always_comb begin
+    unique case (sk)
+      2'd0:    begin sk_has = has_tr;  sk_addr = {e.ptr[P2_LIST_TR], 2'b00};     end
+      2'd1:    begin sk_has = has_trm; sk_addr = {e.ptr[P2_LIST_TR_MOD], 2'b00}; end
+      default: begin sk_has = has_pt;  sk_addr = {e.ptr[P2_LIST_PT], 2'b00};     end
+    endcase
+  end
   assign st_chunks   = has_pt ? chunk + 16'd1 : '0;
   assign st_passes   = pass_tot;
   assign st_trpasses = trpass + 16'(has_tr && !e.pre_sort);
@@ -185,9 +205,9 @@ module p2_isp_ctl
     sw_op      = st == S_PASS ? P2_SW_PASS_START : sw_q;
     sw_key     = sw_q == P2_SW_PEEL ? PEEL_KEY : p2_zword_pkg::bgkey(bg_depth);
     sw_tag     = bg_tag;
-    walk_v     = st == S_WK || (st == S_SCAN && has_pt) || st == S_PSW ||
-                 (st == S_PW && (pt_fw || (pass == '0 && chunk == '0))) || (st == S_TW && !tr_rp);
-    walk_addr  = st == S_SCAN ? {e.ptr[P2_LIST_PT], 2'b00} : wk_addr;
+    walk_v     = (st == S_WK && !(ph == PH_TR_MOD && trm_np)) || (st == S_SCAN && sk_has) || (st == S_PSW && !tr_np) ||
+                 (st == S_PW && (pt_fw || (pass == '0 && chunk == '0)) && opinpt) || (st == S_TW && !tr_rp && !tr_np);
+    walk_addr  = st == S_SCAN ? sk_addr : wk_addr;
     walk_scan  = st == S_SCAN;
     more_clr   = st == S_PW || st == S_TW;
     pt_restart = st == S_PW && (pt_fw ? 1'b1 : (pass == '0 && chunk == '0));
@@ -205,7 +225,7 @@ module p2_isp_ctl
     cmd_end    = st == S_END;
     cmd_rm     = st == S_PSH ? P2_RM_PUNCHTHROUGH_PASS0 : (st == S_PSSH ? P2_RM_TRANSLUCENT_PRESORT : sh_rm);
     cmd_opinpt = opinpt;
-    cmd_last   = st == S_SH && sh_last;
+    cmd_last   = st == S_SH && sh_last && !eoe_sent;
     cmd_rec    = '0;
     cmd_rec.tilex       = e.tilex;
     cmd_rec.tiley       = e.tiley;
@@ -263,6 +283,9 @@ module p2_isp_ctl
             trpass    <= '0;
             pt_shades <= '0;
             opinpt    <= 1'b0;
+            sk        <= '0;
+            tr_np     <= 1'b0;
+            trm_np    <= 1'b0;
             eoe_sent  <= 1'b0;
             ph        <= PH_Z;
             sw_q      <= ent.z_keep ? P2_SW_CLRSTATUS : P2_SW_CLEAR;
@@ -284,23 +307,35 @@ module p2_isp_ctl
             st <= S_NEXT;
         // ---- OpInPt: the punch-through list holds a primitive
         S_SCAN:
-          if (has_pt)
+          if (sk_has)
             st <= S_SCANW;
-          else begin
-            opinpt <= 1'b0;
-            st     <= S_SH;
-          end
+          else if (sk == 2'd2) begin
+            opinpt  <= 1'b0;
+            sh_last <= !has_tr || tr_np;
+            st      <= S_SH;
+          end else
+            sk <= sk + 2'd1;
         S_SCANW:
           if (front_idle) begin
-            opinpt <= has_prim;
-            st     <= S_SH;
+            if (sk == 2'd2) begin
+              opinpt  <= has_prim;
+              sh_last <= !has_prim && (!has_tr || tr_np);
+              st      <= S_SH;
+            end else begin
+              if (sk == 2'd0)
+                tr_np <= !has_prim;
+              else
+                trm_np <= !has_prim;
+              sk <= sk + 2'd1;
+              st <= S_SCAN;
+            end
           end
         // ---- a SHADE (sh_rm, sh_last; ph): issued when the cutter's slot is free
         S_SH:
           if (!sh_go)
             st <= S_SHW;
           else if (cmd_rdy) begin
-            if (sh_last)
+            if (sh_last && !eoe_sent)
               eoe_sent <= 1'b1;
             st <= S_SHW;
           end
@@ -474,7 +509,7 @@ module p2_isp_ctl
           end
           if (ph == PH_PT_MOD) begin
             sh_rm   <= P2_RM_PUNCHTHROUGH_MV;
-            sh_last <= !has_tr;
+            sh_last <= !has_tr || tr_np;
           end
           if (ph == PH_TR_WALK && !has_trm || ph == PH_TR_MOD) begin
             sh_rm   <= P2_RM_TRANSLUCENT_AUTOSORT;

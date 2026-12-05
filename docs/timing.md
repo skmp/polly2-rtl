@@ -1246,6 +1246,8 @@ depend on where the stream is cut: the gate's scenes give the same clocks alone 
 | `VR_ROW` (the VRAM model's row change, `P2_VR_ROW`; ARCHITECTURE §3.2.1, §6) | `clip 0` against `clip 4`: the empty 0888 tile written out against the same tile with FB_X_CLIP leaving nothing, i.e. the write-out's per-line excess over the reader: console 311 clk | the least \|rtl - console\| over VR_ROW 4 .. 16 (make timing-fit: 127, 159, ..., 287, **319**, 351, ...) | **10** (error +8) |
 | `K` (STARTRENDER to the core's clock 0 plus the event to the CPU) | `bgonly 0 0 0 0`, the empty 0888 tile (five empty lists, the background): console 5997 counts = 2998.5 clk (the least of the archived runs; REPORT's 2998-3005, PLAN's "3005") | K = round(2998.5 - 2673) - 7 (Python's round, half to even: 326), the reading's lateness taken as the middle of the poll's 0 .. 14 | **319** |
 
+**MT1 (12.3):** K re-fitted on the same tile to **269** (the RTL's 2723 after the list-head scans), VR_ROW 10 again.
+
 `VR_ROW` 10 is the timing runs' value only; the functional gates keep the model's 2 (their VRAM timing is swept anyway,
 VR_LAT 1 / 4 / 8 / 16 and +vramvary). With it the RTL's write-out of a single tile takes 1340 / 1084 / 1022 clk at 0888 /
 888 / 565 (console 1355 / 1105 / 1045, tim 3.11), after two MT0 changes in p2_wout_put (ARCHITECTURE §3.10 As built
@@ -1311,6 +1313,120 @@ What stands out (the work list of MT1-MT7, with the units the PLAN gives them):
   (ptchunkcarry_races 1,128, ptchunkrun_races 555): the RTL gives refsw3's picture there (accbuf 87 / 163, keepz 19 / 20,
   blendpos 1,469 / 1,536 regions equal to the console, as refsw3). Every other deterministic cell equals the console's
   (5,492 of 7,319 cells equal). docs/probes.txt has every probe's status.
+
+## 12. MT1: the ISP's timing (2026-12-03)
+
+PLAN MT1; `make timing T=isp` (tb/timing/gate.txt group `isp`), `make timing-fit T=isp` (MV_GAP), `make timing-mutants
+T=isp` (tb/timing/mutants_isp.txt). Read with `+isptrace` (conventions 7.5): per object the accept into the setup, its
+program's end, the hand-off and the raster's last row, and every C1 / C2 word, on the timing tap's clock.
+
+### 12.1 What MT0's RTL did, and why
+
+| object (tables.txt 3) | console | MT0 RTL | cause (from +isptrace) |
+|---|---|---|---|
+| triangle (arrays of 16) | 15.95 | 16.0 | the setup program (16) |
+| quad = strip of two | 34.0 | 37.7 | the fetch: 8 reads outstanding against ~20 clk a read (VR_LAT 8, the row change between the object list and the parameters, both in half 1), and the walker's per-word refill changing the row twice an object |
+| strip of three (a strip of two + a one-triangle array) | 53.0 | 70.6 | the same, worse: two objects |
+| sprite 8x8 | 18.9 | 19.3 | QUAD 18 + the fetch |
+| culled triangle | 15.05-15.1 | 15.16 | 15 + the fetch |
+| list pointers OP / OM / TR / TM / PT | 28 / 28 / 31 / 25 / 28 | 31 / 31 / 34 / 0 / 5 | TR_MOD walked only in a translucent pass; the PT and TR walks after SHADE(OPAQUE), in the TSP's start; the END null item (~10 clk at the TSP's end) |
+| each further volume (mvn) | 64.1-65.8 (pooled 64.6) | 64 | 32 rows a triangle, no clock for the closing one |
+
+### 12.2 The mechanisms (ARCHITECTURE 3.4.1-3.4.5 As built (MT1))
+
+1. **The walker reads a block** (`OLW_BURST` 8 = `OLW_AHEAD`): the read-ahead is refilled as 8 consecutive words once
+   every word before is consumed [M 3.1a: "one list-block fetch each"]; the row changes once a block, not twice an object.
+2. **16 parameter reads outstanding** (`PF_OUT` 16, `p2_mem` `RSP_N` 16) [M pfetch: "4 or 8 more words a primitive add ~0
+   clk"]. With 1 and 2 an object costs what the setup and the raster take.
+3. **The setup's input port** [G, T2]: three corners a clock in the vertex buffer's order; a quad's fourth corner in a
+   second clock (sprite 18 + 1 = **19**); a strip's odd triangle, its first two corners swapped, one corner a clock (16 + 2:
+   the strip of two **34**). M4's program lengths unchanged (`ISP_NM` 3, `ISP_NA` 3, `L_MUL` 1, `L_ADD` 2, `L_RCP` 2:
+   TRI 16, QUAD 18, culled 15), i.e. the PLAN's "fit" of them is a check: 16 and, with the port, 19.
+4. **`MV_GAP` = 1**: one clock after a closing triangle's last row (fitted, 12.3).
+5. **The list heads before SHADE(OPAQUE)** [M 3.1a: each pointer delays the ISP's bit and the first pixel alike,
+   serially]: ctl scans the translucent, translucent modifier and punch-through heads (ObjectListHasPrimitive, one VRAM
+   read latency each); a list scanned empty is not read again; SHADE(OPAQUE) carries `last` when neither the
+   punch-through nor the translucent list holds a primitive (no later pass can cut a run), so no END null item.
+
+The strips are then 16, 34, 50, 68, 84, 102 against 16, 34, 53, 68, 87, 102: the TA writes a strip of k as strips of two
+and, for odd k, one single-triangle array, and the console's lone array triangle after a strip pair costs **19** where
+the RTL's costs 16 (in an array of 16 both cost 16). A per-object turnaround (fetch or hand-off) of ~19 would explain
+it; T2. Reported.
+
+### 12.3 The fits (PLAN 0 rule 6)
+
+| value | fitted on | result |
+|---|---|---|
+| `MV_GAP` (p2_isp_raster) | mvn 0 2 1 0 - mvn 0 1 1 0, the second 2-triangle volume, inside: console 65 | MV_GAP 0 / 1 / 2 / 3 give 64 / 65 / 66 / 67: **1** (make timing-fit T=isp, which fails unless the RTL's value is the fit's) |
+| `K` (re-fitted, PLAN 1.5: the fit scene's clocks changed) | bgonly 0 0 0 0: 2998.5 against the RTL's 2723 (MT0 2673: the two scans) | K = round(2998.5 - 2723) - 7 = **269** (MT0 319); VR_ROW 10 again (clip 0 - clip 4: 319 against 311). tb/timing/k.txt |
+| `ISP_NM`, `ISP_NA`, `L_*` | the triangle 16, the culled 15, the sprite 19 | M4's values kept (checked); the sprite's 19 is the port's |
+
+### 12.4 The MT1 gate (make timing T=isp)
+
+71 checks PASS, 47 reported (build/gate/timing-isp/summary.txt). The per-object slopes, console against RTL (clk an
+object, TSP's bit; the culled by the ISP's bit):
+
+| object | behind / never / pass (console) | RTL |
+|---|---|---|
+| triangle 8x8, half-pixel triangle | 15.92-15.98 | 16.00 |
+| quad 8x8 (strip of two), textured, offset, 1x1, 32x1 | 33.95-34.04 | 34.00 |
+| quad 32x32 | 63.99-64.02 | 64.00 |
+| sprite 8x8, 1x1 | 18.91-18.95 | 19.00 |
+| sprite 32x32 | 31.99-32.05 | 32.00 |
+| quad 32 wide by height 1..16 / 17 / 20 / 24 / 28 / 32 (one entry in front) | 33.96-34.04 / 35.97 / 42.01 / 49.97 / 57.98 / 64.05 | 34 / 36 / 42 / 50 / 58 / 64 |
+| quad 1 wide, 1..16 lines | 33.92-34.04 | 34.00 |
+| culled by winding / as small (prim 4 / 6, ISP's bit) | 15.09 / 15.06 | 15.00 |
+| textured quad, offset quad (prim 2 / 3) | 34.00 / 33.97 | 34.00 |
+| volumes: the 7-volume difference, four repeats (mean) / the 2-volume | 449 464 451 449 (453.25) / 131 126 125 127 (127.25) | 455 / 130 |
+| list pointers (single differences) | 28 / 28 / 31 / 25 / 28 | 31 / 31 / 29 / 29 / 29 |
+
+Reported, not gated:
+- strips (T2): 16 / 34 / 53 / 68 / 87 / 102 against 16 / 34 / 50 / 68 / 84 / 102 (12.2);
+- with one entry in front: sprites 18.81 / 18.73 and the control triangle 15.87 (ISP's bit) against 19 / 16; the same
+  objects alone measure 18.91-18.95 and 15.93-15.98 (the ISP beside the TSP's busy front entry: MT2);
+- thin quads (1 wide, 17 .. 32 lines; behind / never / pass 8): 34 / 34 / 39 / 45 / 50 against the RTL's 36 / 42 / 50 /
+  58 / 64 (T2's rows rule);
+- the first objects (T1): residual console - (rtl + K) +21 .. +35 for 1-2 objects, -110 .. -127 from 32 objects on
+  (triangles, quads, sprites): the console hides ~120 clk of the ISP's work beside the tile's fixed part, in steps (between
+  16 and 32 triangles or sprites, by 8 quads), not as a gradual overlap; the abs criterion is therefore not gated on
+  object scenes (PLAN MT1: "first objects ... reported until a probe");
+- the first volume (mvn 0 1 - bgonly: 145 against 110), a one-triangle volume (98 against 78);
+- the ISP's bit on the reference tile: residual -330 (MT0 -375; `ev_isp` waits for ctl to finish the last entry,
+  ARCHITECTURE 3.4.1 As built (MT1)).
+
+### 12.5 The starting table after MT1 (make timing-report)
+
+6,381 scenes (the same variants as 11.3; 44 without a console number), K 269. The TSP's residual console - (rtl + K):
+
+| result | MT0 (K 319) | MT1 (K 269) |
+|---|---|---|
+| in 0 .. 14 | 88 | **130** |
+| RTL slower (residual < 0) | 5,601 | 5,352 |
+| RTL faster (residual > 14) | 648 | 855 |
+
+Per kind, the ones MT1 moved (below 0 / in 0..14 / above 14, the median residual; build/timing/report/table.txt):
+
+| kind | MT0 | MT1 |
+|---|---|---|
+| lists | 5 / 1 / 0, -32.5 | 0 / 5 / 1, +11.5 |
+| strip | 12 / 0 / 0, -1161.5 | 10 / 0 / 2, -203.5 |
+| isp | 64 / 0 / 0, -453.5 | 64 / 0 / 0, -208.5 (the first objects' overlap, T1; one entry in front) |
+| prim | 14 / 0 / 0, -243.5 | 14 / 0 / 0, -196.5 |
+| behind / never / pass | 142/17/23, 88/15/1, 91/5/8 (-104.5, -147.5, -143.5) | 135/19/28, 85/13/6, 86/8/10 (-88.5, -120.5, -123.5) |
+| mvp / mvshape / mv / mvb | -429.5 / -106.5 / -614.5 / -665.5 | -94.5 / -9.0 / -445.5 / -490.5 |
+| zk / start / tiles | -47.5 / -77.5 / -77.5 | -1.5 / -19.5 / -19.5 |
+| tsp | 367 / 3 / 12, -1234.5 | 359 / 0 / 23, -823.5 |
+| wout | 14 / 13 / 1, +4.5 | 0 / 15 / 13, +12.5 (the other formats and 8-tile scenes against the new K: MT7) |
+
+The 64-tile textured scenes (share, span*, lineshare*, rows, pfetch, vol2pitch, spantex*, ahead2) are as at MT0 (medians
+-60,000 .. -470,000: MT7, T9). The races lists (11.4) are unchanged: every expected miss still a miss, 5,492 of 7,319 cells
+equal to the console (make timing-report's races step); races_variable.txt and races_expected.txt stand.
+
+**The frame gates' VRAM-race list** (tb/frames/races_expected.txt, PLAN 5 D13): MT1's timing made texctl_bank+0e4=900's
+race renders equal to refsw3 (r0, r1: 64 / 48 words before; r13: 80) in every configuration, rewritten from the accepted
+runs (races_expected.py --write); the hazard-off mutant (tb/frames/mutants.txt) is caught through that list since (its
+race renders leave it), tools/gate/frames_probe.sh `races`.
+
 
 ## Appendix A. Throughput and storage, in one place
 

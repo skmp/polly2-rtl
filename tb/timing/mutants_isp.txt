@@ -1,0 +1,15 @@
+# tb/timing/mutants_isp.txt: MT1's mutants (make timing-mutants T=isp; PLAN 0 rule 5), run by tools/gate/mutants.py; the
+# probe: tools/timing/timing_probe.sh isp with the mutant's p2-offline (tb/timing/gate.txt's group isp, the scenes it names).
+# Each takes away one of MT1's mechanisms (docs/timing.md 12) and must fail the isp checks.
+#
+# Format: <id> | <file in rtl/v1/isp> | <original fragment> | <mutated fragment> | <probe> [args] | <what it breaks>
+@dir rtl/v1/isp ISP_DIR
+@obj P2OFF_OBJDIR
+@probe isp p2-offline-tprobe timing_probe isp
+
+quad-corner4-with-the-rest | p2_isp_setup.sv | in_ld = 2'd1; | in_ld = 2'd0; | isp | a quad's fourth corner loaded with the other three: the sprite 18 a quad (the scheduler's length), not 19
+odd-strip-in-one-load | p2_isp_setup.sv | in_ld = 2'd2; | in_ld = 2'd0; | isp | a strip's odd triangle loaded in one clock: the strip of two (a quad) 32, not 34; the quad-by-height table's first rows 32
+mv-gap-0 | p2_isp_raster.sv | localparam int MV_GAP = 1; | localparam int MV_GAP = 0; | isp | no clock after a volume's closing triangle: 64 a 2-triangle volume, the 7-volume difference 448 against the console's 449 .. 464 (mean 453.25)
+mv-gap-2 | p2_isp_raster.sv | localparam int MV_GAP = 1; | localparam int MV_GAP = 2; | isp | two clocks after a closing triangle: 66 a volume
+no-head-scans | p2_isp_ctl.sv |           if (sk_has) |           if (sk_has && sk == 2'd2) | isp | the translucent and translucent modifier heads not scanned before SHADE(OPAQUE) (only the punch-through one): their pointers cost the first pixel nothing, and the scan answers stay "has a primitive"
+olw-word-refill | p2_isp_olw.sv | localparam int OLW_BURST = 8; | localparam int OLW_BURST = 1; | isp | the object list read a word at a time as it is consumed (MT0's walker): every object pointer read between the parameter reads changes the VRAM row twice

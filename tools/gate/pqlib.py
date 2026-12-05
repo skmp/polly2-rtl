@@ -193,9 +193,12 @@ def write_cost(path, rows, groups):
     read_cost's users look items up by (group, id), so such a line is never read"""
     ran = set((g, i) for g, i, _w, _c in rows)
     old = []
+    stamp = 0
     try:
         for line in open(path):
             f = line.rstrip("\n").split("\t")
+            if len(f) >= 5 and f[4].isdigit():
+                stamp = max(stamp, int(f[4]))
             if len(f) >= 3 and (f[0], f[1]) not in ran:
                 old.append(line.rstrip("\n"))
     except OSError:
@@ -206,5 +209,97 @@ def write_cost(path, rows, groups):
         for line in old:
             f.write(line + "\n")
         for g, i, w, c in rows:
-            f.write(f"{g}\t{i}\t{w:.2f}\t{c:.2f}\n")
+            # the fifth column (MT1): the run that measured it (1 + the file's highest), so a sampled gate can tell an item
+            # measured in its last run from one measured long ago (sample_items.py's calibration)
+            f.write(f"{g}\t{i}\t{w:.2f}\t{c:.2f}\t{stamp + 1}\n")
     os.replace(tmp, path)
+
+
+def read_cost_stamps(path):
+    """the cost file's measuring run per item (the fifth column; 0 where none) and the highest: ({(group, id): run}, max)"""
+    st, top = {}, 0
+    try:
+        for line in open(path):
+            f = line.rstrip("\n").split("\t")
+            if len(f) >= 3:
+                k = int(f[4]) if len(f) >= 5 and f[4].isdigit() else 0
+                st[(f[0], f[1])] = k
+                top = max(top, k)
+    except OSError:
+        pass
+    return st, top
+
+
+class Progress:
+    """progress of a gate's queue as it goes (the owner, MT1: "mutant i/N <unit>.<id> elapsed <s> eta <s>", and the
+    shards of the sampled full gates): Progress(total, path, step, kind) ... done(name, weight, ok) after each finished
+    unit (a mutant, an item). Each call prints one line to stdout (the step's log) and, when the environment names a
+    descriptor in P2_PROGRESS_FD (tools/gate/lib.sh: the gate's terminal), to it too; and overwrites `path`
+    (build/gate/<gate>/progress.txt) atomically with one line: the step, i/N, the last finished, the running ones,
+    elapsed, the ETA and the failures (or catches) so far. The ETA: the remaining predicted weight (each unit's
+    predicted seconds x slots; 1 each when none is given) at the rate so far (elapsed / the finished weight plus the
+    running units' time so far)."""
+
+    def __init__(self, total, path, step, kind, weights=None, good="failed"):
+        self.total, self.path, self.step, self.kind, self.good = total, path, step, kind, good
+        self.t0 = time.monotonic()
+        self.n = 0
+        self.count = 0              # the failures (pq) or the catches (mutants) so far
+        self.weights = dict(weights or {})
+        self.tot_w = sum(self.weights.values()) if self.weights else float(total)
+        self.done_w = 0.0
+        self.running = {}
+        self.lock = threading.Lock()
+        fd = os.environ.get("P2_PROGRESS_FD", "")
+        self.fd = int(fd) if fd.isdigit() else None
+        self.write("start", "")
+
+    def start(self, name):
+        with self.lock:
+            self.running[name] = time.monotonic()
+
+    def eta(self, el):
+        """the remaining predicted weight at the rate so far; the running units count with the time they have run (at
+        most their own weight), so that the long ones started first do not make the early ETA too long"""
+        now = time.monotonic()
+        part = sum(min(now - st, self.weights.get(k, 1.0)) for k, st in self.running.items()) if self.weights else 0.0
+        done = self.done_w + part
+        if done <= 0:
+            return -1.0
+        return max(0.0, el / done * (self.tot_w - done))
+
+    def write(self, last, line):
+        el = time.monotonic() - self.t0
+        eta = self.eta(el)
+        run = sorted(self.running, key=lambda k: self.running[k])
+        txt = (f"{self.step}: {self.kind} {self.n}/{self.total} last {last or '-'} running {len(run)}"
+               f"{(' (' + ', '.join(run[:3]) + (' ...' if len(run) > 3 else '') + ')') if run else ''} elapsed {el:.0f} s "
+               f"eta {('%.0f s' % eta) if eta >= 0 else '-'} {self.good} {self.count}\n")
+        if self.path:
+            try:
+                tmp = self.path + ".tmp"
+                with open(tmp, "w") as f:
+                    f.write(txt)
+                os.replace(tmp, self.path)
+            except OSError:
+                pass
+        if line:
+            print(line, flush=True)
+            if self.fd is not None:
+                try:
+                    os.write(self.fd, (line + "\n").encode())
+                except OSError:
+                    self.fd = None
+
+    def done(self, name, ok, weight=None):
+        with self.lock:
+            self.n += 1
+            self.running.pop(name, None)
+            self.done_w += self.weights.get(name, 1.0) if weight is None else weight
+            if not ok:
+                self.count += 1
+            el = time.monotonic() - self.t0
+            eta = self.eta(el)
+            line = (f"{self.kind} {self.n}/{self.total} {name} elapsed {el:.0f} eta "
+                    f"{('%.0f' % eta) if eta >= 0 else '-'}")
+            self.write(name, line)

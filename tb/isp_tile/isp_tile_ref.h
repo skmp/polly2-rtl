@@ -51,6 +51,9 @@ Regs regs();
 void pixels(Pix* out);                      // the 1024 pixels, row major
 int pt_pass();                              // PtPass
 bool opinpt();                              // OpInPt
+// ObjectListHasPrimitive (refsw_lists.cpp, static there) on the list at ptr_in_words * 4: the RTL's scans of the lists
+// after the opaque pass (p2_isp_ctl SCAN, MT1) decide from it whether SHADE(OPAQUE) is the entry's last
+bool list_has_prim(uint32_t ptr_in_words);
 bool more();                                // MoreToDraw
 uint32_t tile_pixels_shaded();
 // the runs SpanGen<rm> cuts from the state now, with their masks; rm is refsw3's RenderMode

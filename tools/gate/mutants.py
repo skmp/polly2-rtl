@@ -31,6 +31,11 @@ failure of a mutant drops its other items). A probe with --threads T (or an unsp
 Runs go before builds, and the items longest first, by --cost (the control's seconds per item and the builds' seconds of
 the last run, written back at the end) or else by order. The control's builds start first; if the control fails, the
 mutants are dropped. Ends with "<unit>-mutants: wall <w> s, CPU <c> s, J <j>, utilisation <u> %, slowest <what> <s> s".
+
+Progress (the owner, MT1; pqlib.Progress): as each mutant's verdict is decided, a line "mutant <i>/<N> <unit>.<id>
+elapsed <s> eta <s>" (stdout, and the gate's terminal through P2_PROGRESS_FD); --progress <file> (tools/gate/lib.sh:
+build/gate/<gate>/progress.txt) is overwritten with one line: the step (--step), i/N, the last decided, the running
+ones, elapsed, ETA and the mutants caught so far.
 """
 import argparse
 import os
@@ -155,6 +160,8 @@ def main():
     ap.add_argument("--probes", default="")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--cost", default="")
+    ap.add_argument("--progress", default="")
+    ap.add_argument("--step", default="")
     a = ap.parse_args()
     cfg = parse(a.mutants)
     unit = os.path.basename(os.path.dirname(os.path.abspath(a.mutants)))
@@ -190,6 +197,19 @@ def main():
 
     controls = {p: Mutant("control-" + p, p, None) for p in used}
     mutants = [Mutant(m["id"], m["probe"], m) for m in ms]
+    prog = pqlib.Progress(len(mutants), a.progress, a.step or f"{unit}-mutants", "mutant", good="caught")
+
+    def decided(mu):
+        """a mutant's verdict is known (its build failed, a run failed, or every run is in): the progress line, once"""
+        if mu.edit is None or getattr(mu, "reported", False):
+            return
+        failed = any(x != 0 for x in mu.items.values())
+        if not (mu.error or mu.build is False or failed or (mu.build is True and len(mu.items) == mu.n)):
+            return
+        mu.reported = True
+        good = (not mu.error and mu.build is True and
+                ((mu.edit["pass"] and not failed and len(mu.items) == mu.n) or (not mu.edit["pass"] and failed)))
+        prog.done(f"{unit}.{mu.rid}", not good)
 
     def finish_item(mu, iid, st, wall, cpu, control):
         note(f"{mu.rid} {iid}", wall, cpu)
@@ -207,6 +227,7 @@ def main():
             if control and st != 0:
                 for x in mutants:           # the control fails: nothing else counts
                     pool.cancel(x.rid)
+            decided(mu)
 
     def build_task(mu):
         def fn():
@@ -225,9 +246,13 @@ def main():
                 if k != 1:
                     mu.error = f"the original fragment occurs {k} times in {mu.edit['file']}, not once"
                     mu.build = False
+                    with mu.lock:
+                        decided(mu)
                     return
                 open(path, "w").write(text.replace(mu.edit["orig"], mu.edit["mut"]))
             pr = cfg["probes"][mu.probe]
+            if mu.edit is not None:
+                prog.start(f"{unit}.{mu.rid}")
             st, wall, cpu = pqlib.run_cmd(pool, ["make", "-s", pr["target"], f"{var}={rel(src)}",
                                                  f"{cfg['obj']}={rel(obj)}", f"NJOBS={a.njobs}"], log, cwd=ROOT,
                                           group=mu.rid, mode="a")
@@ -241,10 +266,13 @@ def main():
                 if mu.edit is None:
                     for x in mutants:
                         pool.cancel(x.rid)
+                with mu.lock:
+                    decided(mu)
                 return
             args = pr["args"] + (mu.edit["extra"] if mu.edit else [])
             runs = plan_runs(args)
-            mu.n = len(runs)
+            with mu.lock:
+                mu.n = len(runs)
             for iid, rargs, slots in runs:
                 c = cost.get((grp, f"run:{mu.probe}:{iid}"), 1.0)
                 pool.submit(1e9 + c, slots, run_task(mu, iid, [os.path.join(obj, pr["binary"])] + rargs,

@@ -101,6 +101,38 @@ void pixels(Pix* out)
 
 int pt_pass() { return p2ref::pt_pass(); }
 bool opinpt() { return p2ref::opinpt(); }
+
+// refsw_lists.cpp ObjectListHasPrimitive at refsw3 4f3efe15 (a static function there), on the 32-bit view of vram()
+// (pvr_map32 with 8 MB: half a[22], word a[21:2]; the 64-bit physical order's byte 8 word + 4 half)
+bool list_has_prim(uint32_t ptr_in_words)
+{
+    const uint8_t* m = vram();
+    auto rd = [&](uint32_t a) {
+        const uint32_t w = (a >> 2) & 0xFFFFF, h = (a >> 22) & 1;
+        uint32_t v;
+        memcpy(&v, m + 8 * w + 4 * h, 4);
+        return v;
+    };
+    uint32_t base = ptr_in_words * 4;
+    for (int guard = 0; guard < (1 << 22); guard++) {
+        const uint32_t obj = rd(base);
+        base += 4;
+        if (!(obj >> 31)) {
+            if ((obj >> 25) & 0x3F)            // a strip's mask
+                return true;
+        } else {
+            const uint32_t type = obj >> 29;
+            if (type == 4 || type == 5)
+                return true;
+            if (type == 7) {
+                if ((obj >> 28) & 1)           // end_of_list
+                    return false;
+                base = (obj & 0xFFFFFC) ;      // next_block_ptr_in_words * 4
+            }
+        }
+    }
+    return false;
+}
 bool more() { return p2ref::more(); }
 uint32_t tile_pixels_shaded() { return p2ref::tile_pixels_shaded(); }
 
