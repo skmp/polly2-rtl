@@ -24,7 +24,7 @@ module p2_mem
   import p2_pkg::*;
 #(
   parameter int NC    = 6,   // clients C0 .. C5 (ARCHITECTURE 3.2)
-  parameter int RSP_N = 8    // reads a client may have outstanding [G]
+  parameter int RSP_N = 16    // reads a client may have outstanding [G]
 )
 (
   input  logic                                      clk,

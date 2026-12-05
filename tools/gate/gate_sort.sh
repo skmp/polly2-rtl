@@ -171,7 +171,7 @@ if [ "$mode" != --mutants ]; then
     sscale=(); for x in ${SAMPLE_EST_SCALE:-$(for c in $CFGS; do printf 'subset-%s:0.35 random-%s:9 ' "$c" "$c"; done)}; do
       sscale+=(--scale "$x"); done
     gate_step sample python3 tools/gate/sample_items.py --seed "$SAMPLE" --gate sort-full --budget "${SAMPLE_BUDGET:-900}" \
-      --jobs "$J" --cost "$GATE_DIR/cost.txt" --always tools/gate/always_run.txt --whole lint-sort --every "$everyg" \
+      --jobs "$J" --cost "$GATE_DIR/cost.txt" --always tools/gate/always_run.txt --whole lint-sort --every "$everyg" --unit case \
       --case-key stream "${sscale[@]}" "$GATE_DIR/items_all.txt" "$items"
     while IFS= read -r l; do note "$l"; done < <(grep '^sample: ' "$GATE_DIR/sample.log")
     cp "$GATE_DIR/cost.txt" "$GATE_DIR/cost_before.txt" 2>/dev/null || : > "$GATE_DIR/cost_before.txt"
@@ -179,7 +179,7 @@ if [ "$mode" != --mutants ]; then
   fi
   gate_queue queue "$items" "${qopt[@]}"
   if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
-    python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" \
+    python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" --calib-out "$GATE_DIR/cost.txt" --jobs "$J" \
       "${sscale[@]}" "$GATE_DIR/items_all.txt" "$items" > "$GATE_DIR/coverage.log"
     while IFS= read -r l; do note "$l"; done < "$GATE_DIR/coverage.log"
   fi

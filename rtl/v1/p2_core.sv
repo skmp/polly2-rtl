@@ -21,7 +21,7 @@
 // A render: STARTRENDER's `start` restarts p2_seq at REGION_BASE and empties the per-render state (`flush`: the TSP store,
 // run start, the texture cache, the tile buffers' controller, the write-out's stream and strip number). Nothing else is
 // reset by a render: the ISP's buffers, the tile buffers, which is buffer 1 and offsKept carry over (ARCHITECTURE 1.4).
-// ev_isp: the run queue accepted the last entry's eoe item; ev_tsp, ev_vid: p2_tbuf_ctl. soft_rst (SOFTRESET bit 1) is
+// ev_isp: the run queue accepted the last entry's eoe item and p2_isp_ctl is done (MT1); ev_tsp, ev_vid: p2_tbuf_ctl. soft_rst (SOFTRESET bit 1) is
 // decoded by p2_regs; which state it clears is GAP (F11; ARCHITECTURE 1.3 item 5): M12 wires it to nothing (p2-offline,
 // like refsw3-offline, never sends it to the core).
 module p2_core
@@ -207,14 +207,23 @@ module p2_core
   p2_entrec_t tq_d;
   assign tq_in_v = cmd_v && cut_rdy && tq_first;
   assign cmd_rdy = cut_rdy && (!tq_first || tq_in_rdy);
+  // (MT1: an entry's first command is the first after ctl took the entry; its eoe may ride on a SHADE that is followed
+  // by more of the entry's commands, the empty passes after an early `last`, p2_isp_ctl)
   always_ff @(posedge clk)
     if (rst) tq_first <= 1'b1;
-    else if (cmd_v && cmd_rdy) tq_first <= cmd_end || cmd_last;
+    else if (ent_v && ent_rdy) tq_first <= 1'b1;
+    else if (cmd_v && cmd_rdy) tq_first <= 1'b0;
   p2_isp_cut u_cut (.clk, .rst, .cmd_v(cmd_v && (!tq_first || tq_in_rdy)), .cmd_rdy(cut_rdy), .cmd_end, .cmd_rm,
     .cmd_opinpt, .cmd_last, .cmd_rec, .idle(cut_idle), .c_re, .c_row, .c_depth, .c_tag, .k_valid, .k_st0, .k_rendered,
     .cv_we, .cv_row, .cv_lane, .cs_we, .cs_row, .cs_lane, .cs_data, .bar_ok, .rs_v, .rs_rdy, .rs, .eq_v(eqi_v),
     .eq_rdy(eqi_rdy), .eq(eqi), .ev_isp(cut_ev));
-  assign ev_isp = cut_ev && eqi.last;
+  // ev_isp: the last entry's eoe accepted and p2_isp_ctl done with it (MT1: SHADE(OPAQUE) may carry the eoe while ctl
+  // still runs the entry's later phases, which then cut nothing: their sweeps and walks end before the render does)
+  logic isp_eoe_q;
+  always_ff @(posedge clk)
+    if (rst || start || ev_isp) isp_eoe_q <= 1'b0;
+    else if (cut_ev && eqi.last) isp_eoe_q <= 1'b1;
+  assign ev_isp = (isp_eoe_q || (cut_ev && eqi.last)) && !ctl_busy;
   p2_isp_entq u_tileq (.clk, .rst, .in_v(tq_in_v), .in_rdy(tq_in_rdy), .in_d(cmd_rec), .out_v(tq_v), .out_rdy(tq_rdy),
     .out_d(tq_d));
 
@@ -465,6 +474,49 @@ module p2_core
                   tm_jobs, tm_setups, tm_rstart, tm_pxq, tm_px, tm_px0, tm_px1, tm_tex, tm_miss, tm_fill);
           $fwrite(32'h8000_0002, " wo %0d wo0 %0d wow %0d wow0 %0d wow1 %0d\n", tm_wo, tm_wo0, tm_wow, tm_wow0, tm_wow1);
           tm_run = 1'b0;
+        end
+      end
+    end
+
+  // ---------------------------------------------------------------------------------------------- +isptrace (sim)
+  // MT1 (conventions 7.5, a per-unit tap): with +isptrace=<file>, the ISP front end's events a line each, "<clock> <ev>
+  // ...", the clock counted as the timing tap's (the STARTRENDER write 0, `start` 1): E entry taken; W a walk started
+  // (address, rm, scan); O an object out of p2_isp_olw (kind); q1 / r1, q2 / r2 a C1 (olw) / C2 (pfetch) word request
+  // granted / answered (address); A a primitive into p2_isp_setup (quad, rm); S its program's end (culled, desc); H a
+  // set-up descriptor to the raster; P a replayed one; L the raster's last row of a primitive; C a run-stream command
+  // (rm, end). It reads p2_core's wires only and changes no clock.
+  int     it_fd = 0;
+  string  it_fn;
+  longint it_c = 0;
+  bit     it_run = 1'b0;
+  initial if ($value$plusargs("isptrace=%s", it_fn)) it_fd = $fopen(it_fn, "w");
+  always @(posedge clk)
+    if (it_fd != 0 && !rst) begin
+      if (start) begin
+        it_run = 1'b1;
+        it_c = 1;
+        $fwrite(it_fd, "R\n");
+      end else if (it_run)
+        it_c = it_c + 1;
+      if (it_run) begin
+        if (ent_v && ent_rdy)                 $fwrite(it_fd, "%0d E\n", it_c);
+        if (walk_v)                           $fwrite(it_fd, "%0d W %06x %0d %0d\n", it_c, walk_addr, walk_rm, walk_scan);
+        if (ob_v && ob_rdy)                   $fwrite(it_fd, "%0d O %0d\n", it_c, ob.kind);
+        if (m1_v && c_rdy[P2_C_OLW])          $fwrite(it_fd, "%0d q1 %06x\n", it_c, m1_addr);
+        if (c_rv[P2_C_OLW] && m1_rrdy)        $fwrite(it_fd, "%0d r1\n", it_c);
+        if (m2_v && c_rdy[P2_C_ISP_PFETCH])   $fwrite(it_fd, "%0d q2 %06x\n", it_c, m2_addr);
+        if (c_rv[P2_C_ISP_PFETCH] && m2_rrdy) $fwrite(it_fd, "%0d r2\n", it_c);
+        if (asm_v && asm_rdy)                 $fwrite(it_fd, "%0d A %0d %0d\n", it_c, asm_o.quad, asm_o.rm);
+        if (pc_v)                             $fwrite(it_fd, "%0d S %0d %0d\n", it_c, pc_culled, pc_desc);
+        if (ho_take)                          $fwrite(it_fd, "%0d H\n", it_c);
+        if (rp_v && rp_rdy)                   $fwrite(it_fd, "%0d P\n", it_c);
+        if (row_v && out_rdy && row_last)     $fwrite(it_fd, "%0d L %0d\n", it_c, row_j);
+        if (cmd_v && cmd_rdy)                 $fwrite(it_fd, "%0d C %0d %0d\n", it_c, cmd_rm, cmd_end);
+        if (ev_isp)                           $fwrite(it_fd, "%0d I\n", it_c);
+        if (ev_tsp) begin
+          $fwrite(it_fd, "%0d T\n", it_c);
+          it_run = 1'b0;
+          $fflush(it_fd);
         end
       end
     end

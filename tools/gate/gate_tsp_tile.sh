@@ -21,8 +21,8 @@
 #   --full             the same on the full set (every fit/hw test, its first 256 renders; every dump; seeds 1-5000), a
 #                      case cut into runs of renders where its cost asks (--renders A-B; tile_items.py --split render);
 #                      with SAMPLE=<seed> (make tsp-tile-full SAMPLE=<seed>, PLAN 0 rule 10) a seeded sample through
-#                      tools/gate/sample_items.py: the unit sections and lint in full (--whole), every case at least once
-#                      (one of its items, at random: --every tile), a random subset of the rest within SAMPLE_BUDGET (1800)
+#                      tools/gate/sample_items.py: the unit sections and lint in full (--whole), every case family at
+#                      least once (MT1: one item of one of its cases, at random: --every tile, --unit family), a random subset of the rest within SAMPLE_BUDGET (4000; 1800 before MT1)
 #                      s, the always-run
 #                      items (tools/gate/always_run.txt); the seed and the coverage in the summary. Under
 #                      /tmp/polly2-rtl-gate.lock
@@ -130,17 +130,17 @@ python3 tools/gate/tile_items.py --list "$list" --group tile --logs shards-tile 
 qopt=()
 if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
   mv "$items" "$GATE_DIR/items_all.txt"
-  gate_step sample python3 tools/gate/sample_items.py --seed "$SAMPLE" --gate tsp-tile-full --budget "${SAMPLE_BUDGET:-1800}" \
+  gate_step sample python3 tools/gate/sample_items.py --seed "$SAMPLE" --gate tsp-tile-full --budget "${SAMPLE_BUDGET:-4000}" \
     --jobs "$J" --cost "$GATE_DIR/cost.txt" --always tools/gate/always_run.txt --whole lint-tsp-tile,unit-tex,unit-shade \
     --every tile \
     "$GATE_DIR/items_all.txt" "$items"
   while IFS= read -r l; do note "$l"; done < <(grep '^sample: ' "$GATE_DIR/sample.log")
   cp "$GATE_DIR/cost.txt" "$GATE_DIR/cost_before.txt" 2>/dev/null || : > "$GATE_DIR/cost_before.txt"
-  qopt=(--optional "$items.optional" --deadline "${SAMPLE_BUDGET:-1800}")
+  qopt=(--optional "$items.optional" --deadline "${SAMPLE_BUDGET:-4000}")
 fi
 gate_queue queue "$items" "${qopt[@]}"
 if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
-  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" \
+  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" --calib-out "$GATE_DIR/cost.txt" --jobs "$J" \
     "$GATE_DIR/items_all.txt" "$items" > "$GATE_DIR/coverage.log"
   while IFS= read -r l; do note "$l"; done < "$GATE_DIR/coverage.log"
 fi

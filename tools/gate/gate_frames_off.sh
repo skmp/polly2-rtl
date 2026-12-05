@@ -23,7 +23,8 @@
 #                      run2.sh takes, git-tracked, but dumprender, which renders the dumps; fit/hw's register-override
 #                      variants and make frames' race case texctl_bank+0e4=900 too), its first FRAMES_FULL_MAX (256) renders, and every polly2-data dump (the .pvrdmp and
 #                      the legacy vram_ / pvr_regs_ ones); with SAMPLE=<seed> (PLAN 0 rule 10) a seeded sample
-#                      (tools/gate/sample_items.py): every case once in base (--every frames-base), the other
+#                      (tools/gate/sample_items.py): every case family once in base (MT1: --every frames-base, --unit
+#                      family), the other
 #                      configurations drawn at random within SAMPLE_BUDGET (4000 s), the always-run items
 #                      (tools/gate/always_run.txt); without SAMPLE the exhaustive run (once, after the last milestone)
 #   --mutants          the builds and the captures the probes use, tools/gate/mutants.py on tb/frames/mutants*.txt (PLAN
@@ -155,7 +156,7 @@ PY
   while IFS= read -r l; do note "$l"; done < <(grep '^frames-unit-mutants: ' "$GATE_DIR/lists.log")
   failed0=$GATE_FAILED
   GATE_IN_QUEUE=1 gate_step mutants python3 tools/gate/mutants.py "$GATE_DIR/lists/frames_units/mutants.txt" --jobs "$J" \
-    --cost "$GATE_DIR/cost.txt" --njobs "${FRAMES_MUT_NJOBS:-4}"
+    --cost "$GATE_DIR/cost.txt" --njobs "${FRAMES_MUT_NJOBS:-4}" --progress "$GATE_DIR/progress.txt" --step "$GATE mutants"
   python3 tools/gate/frames_unit_mutants.py --report "$GATE_DIR/mutants.log" --out "$GATE_DIR/lists/frames_units/mutants.txt" \
     tb/frames/unit_mutant_lists.txt > "$GATE_DIR/report.txt"
   while IFS= read -r l; do note "$l"; done < "$GATE_DIR/report.txt"
@@ -200,7 +201,7 @@ if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
 fi
 gate_queue queue "$items" "${qopt[@]}"
 if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
-  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" \
+  python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" --calib-out "$GATE_DIR/cost.txt" --jobs "$J" \
     "$GATE_DIR/items_all.txt" "$items" > "$GATE_DIR/coverage.log"
   while IFS= read -r l; do note "$l"; done < "$GATE_DIR/coverage.log"
 fi

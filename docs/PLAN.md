@@ -92,6 +92,16 @@ every gate.
    gate's cost file, else the static estimates times `SAMPLE_EST_SCALE` (calibrated on every cost file kept, see
    sample_items.py). The coverage, planned and run (items and weight %, per group, the dropped draws counted), is in the
    summary. The exhaustive runs happen once, after the last milestone.
+   **The budget, as of MT1** (the owner: MT0's sampled tsp-tile-full and frames-full took ~3.4 h each against 1-1.5 h): each
+   sampled gate's wall lands near its own budget at J 16 (`SAMPLE_BUDGET`: 4000 s isp-tile-full, tsp-tile-full,
+   frames-full, frames-hw-full; 900 s sort-full, tsp-run-full), sized from the measured cost of each item (the cost file
+   every run writes; MT0's verifier ran without them, so every prediction was a static estimate). "Every case" becomes
+   **every case family** (`sample_items.py --unit family`: a test's stem, a dump's game, the scenegen seeds; one of its
+   cheaper items at random) in isp-tile-full (phase-halt), tsp-tile-full, frames-full and frames-hw-full; sort-full keeps
+   every stream (`--unit case`, within its budget). A family whose cheapest item alone is predicted over 0.8 x the budget
+   is listed and left to the exhaustive run (frames-full: ispcache, ptchunkq, scalermeas, zword; isp-tile-full: ispcache, scalermeas; MT1); predictions from entries older than the last run and from static estimates are scaled by the gate's calibration,
+   the measured / predicted wall of such items in its last run (`#calib` in the cost file). The summary
+   gives the predicted wall and, after the queue, the actual. conventions 7.8.
 
 ## 1. Testbench architecture
 
@@ -460,6 +470,9 @@ the framebuffer as written so far, the RTL from the render's start) has its diff
     12.24 clk, the console's mean rate). `+occlog` (27 tracks: every module p2_core instantiates, the queues RUNQ / PXQ / TILEQ / ENTQ with `F` lines) and
     `+p2timing` in p2_core (conventions 7.5).
   - Not built: `model/timing` (optional).
+- **MT1** (2026-12-03): K re-fitted on the same empty tile after MT1's list-head scans moved it (**269**; VR_ROW 10 again),
+  every MT0 check re-run (timing-harness PASS); the stage gates `make timing T=<stage>`, `make timing-fit T=<stage>`,
+  `make timing-mutants T=<stage>` (conventions 7.6.2); MT1's in docs/timing.md 12.
 
 ### 1.6 The VRAM model (ARCHITECTURE §3.2.1)
 
@@ -1668,6 +1681,49 @@ used to fit a parameter, it is listed under "fits" and not gated. Where the mech
 | MT7 | `WO_FIFO` only if T10 / T15 have returned (`VR_ROW` was fitted at MT0 on clip 0 - clip 4, so the 0888 write-out's 1357 is not gated again) | write-out 1045 / 1105, clip; per-tile overlap 1042 / 1096 / 1358 and 1363 / 1041.5; SEC WRITE +1025; keep-Z costs 17 / 32 / 2981 | **Z clear 142, empty tile 335, the 55-90 of a tile with polygons** (T1, T13); ~370 clk not overlapped at 16 bpp (T9) | T1, T9, T10, T13 |
 | MT8 | — | deterministic cells of accbuf_races, keepz_races, ptchunkrun_races, ptchunkcarry_races outside `races_expected.txt`; the blendpos statistic (§1.5); accbuf T end / T stall / T flush thresholds (n = 36 / 32, 56, 96 / 64) within the test's step | the cells in `races_expected.txt` (T11, T12) | T10, T11, T12, T20 |
 | MT9 | — | T17's display-off frames once T17 exists; hangs (behind D6): bumphang's stop tile and carry-over, two empty keep-Z tiles, the SCALER_CTL change | rendertimes.txt (display on; tolerance after G4) | T15, T17, T18 |
+
+### MT1 As built (2026-12-03; docs/timing.md 12)
+
+**Gate** `make timing T=isp` (tools/timing/gate_timing.sh --stage isp; tb/timing/gate.txt group `isp`): 71 checks PASS, 47
+reported. Gated (PLAN 1.5 tolerances): the per-object slopes of the TSP's bit over 64 / 128 / 256 objects of behind /
+never / pass (the tile alone) for the triangle (16), quads (34: strip of two, 8x8, textured, offset, 1x1, 32x1), the
+quad 32x32 (64), the sprites 8x8 / 1x1 (19) and 32x32 (32), the half-pixel triangle (16); the quad-by-height table over
+64 / 256 (32 wide: 34 .. 64; 1 wide up to 16 lines: 34; ten places of an 8x8 quad); the textured quads of `prim`; the
+culled triangles by the ISP's bit (15.09 / 15.06, RTL 15.0); `MV_GAP` fitted on mvn 0 2 - mvn 0 1 (65) and every further
+volume (`mdiff`: the 7- and 2-volume differences, mean of the four repeats, within 5); the five list pointers (single
+differences 31 / 31 / 29 / 29 / 29 against 28 / 28 / 31 / 25 / 28). Reported (`r` lines): strips 1-6 (T2: 16, 34, **50**,
+68, **84**, 102 against 16, 34, 53, 68, 87, 102), the sprites and the control triangle with an entry in front (18.8 / 18.7
+/ 15.87 by the ISP's bit against 19 / 16: the same objects alone measure 18.9 / 15.95; MT2's ISP lead), the thin quads
+(1 wide past 16 lines, 8: T2), the first objects (abs residuals +20 .. +35 for 1-2 objects, -110 .. -127 from 32 on: the
+console hides ~120 clk of ISP work beside the tile's fixed part, T1), the first volume, a one-triangle volume, the ISP
+bit's absolute time (-330, MT0 -375). The abs criterion is not gated on the object scenes for that reason: the first
+objects' overlap is T1's (PLAN MT1 row "reported until a probe").
+**Fits.** `ISP_NM`, `ISP_NA`, `L_*` checked, not changed (M4's TRI 16 / QUAD 18 / culled 15); `MV_GAP` 1 (`make timing-fit
+T=isp`); K re-fitted once on the same empty tile (the scans moved it: K = round(2998.5 - 2723) - 7 = **269**, VR_ROW 10
+unchanged; PLAN 1.5's rule) and every MT0 check re-run (`make timing-harness`: the 565 / 888 tiles, the cutter: PASS).
+**Mechanisms** (ARCHITECTURE 3.4.1-3.4.5 As built (MT1)): the walker's block read (`OLW_BURST` 8); 16 parameter reads
+outstanding (`PF_OUT`, `RSP_N`); the setup's input port (three corners a clock in vertex-buffer order: a quad's fourth
++1, a strip's odd triangle +2); `MV_GAP` after a closing triangle; the heads of the translucent / translucent modifier /
+punch-through lists scanned before SHADE(OPAQUE), a list scanned empty not read again, SHADE(OPAQUE) the entry's last when
+no later list holds a primitive (with it, in `p2_core`: the tile queue's record at an entry's first command, and
+`ev_isp` only once ctl has finished the last entry; a first try without them failed 22 frames items). Functionally the same (every gate's values; the isp_tile testbench's phase-halt eoe
+expectation follows the new `last`, the isp_setup testbench's cycle model the corner loads and `MV_GAP`).
+**Mutants** `make timing-mutants T=isp` (tb/timing/mutants_isp.txt): 6 of 6 caught (each mechanism taken away).
+**Also (the owner):** progress counters in every queue and mutant gate (conventions 7.8, `build/gate/<gate>/progress.txt`);
+the sampled gates' budget (rule 10 above); `+isptrace` (conventions 7.5). No console run (T1 / T2 open; the archived
+numbers sufficed for the gated values).
+**The rest of the regression** (agents' run, 2026-12-03/04): every quick gate and every mutant gate PASS (frames-unit-mutants
+141 of 165 through the frame subset, as MT0); the frame gates' pinned VRAM-race list rewritten (texctl_bank+0e4=900's race
+renders now equal refsw3, timing.md 12.5; frames' first run failed only on that list, the rerun PASS) and the frames-mutants
+race probe checking it (hazard-off caught). The sampled gates (wall at J 16 against the 4000 / 900 s budgets): seed 95266
+with MT0's cost files (recorded on a loaded box): isp-tile-full 1007 s (predicted 3908), tsp-tile-full 2134 s (3778),
+frames-full 1132 s (3965; failed on the race list only), frames-hw-full 3140 s (3778), sort-full 168 s, tsp-run-full 61 s;
+with the calibration (seed 73021): isp-tile-full 3078 items, 2244 s (3778), tsp-tile-full 1390 items, 3195 s (3778);
+frames-full: seed 73021 ran frames-vary scalermeas (a static estimate, its family over the budget) into the 7200 s item
+timeout (76 renders equal, then the timeout: FAIL), so a family left to the exhaustive run is left out of the random draws
+too; seed 84887: 499 items, 5220 s (3778: the uncalibrated frames-vary ptchunklag, 1500 predicted, set the wall), PASS.
+The starting table (timing.md 12.5): 130 scenes in 0 .. 14 (MT0 88), 5,352 slower (5,601), 855 faster (648). The games
+chart (agents/sim-vs-hw, not gated): median 1.687x (MT0 1.70x), 3 of 63 within +-10 % (MT0 3).
 
 ### MQ. Synthesis testing projects (the user runs Quartus)
 

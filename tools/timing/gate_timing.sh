@@ -2,7 +2,7 @@
 # gate_timing.sh: the MT0 timing harness gate and its companions (PLAN MT0, 1.5; conventions.md 7.6), run by make
 # timing-harness / timing-harness-mutants / timing-fit / timing-report.
 #
-#   tools/timing/gate_timing.sh [--mutants | --fit | --report]
+#   tools/timing/gate_timing.sh [--mutants | --fit | --report | --stage <T> | --fit-stage <T>]
 #
 #   quick (timing-harness)   p2-offline; the timemeas PC emission (dreamcast-tests: make -C pvr-tests/timemeas emit, main.c
 #                  TM_EMIT, PLAN 5 D7) into build/timing/emit; the streams of the variants all and cut; then on one queue
@@ -30,18 +30,34 @@
 #                  cell the console's (the one part of the report that fails it). Otherwise reported, not gated (PLAN
 #                  MT0: the starting table for MT1)
 #
+#   --stage <T> (make timing T=<T>, gate timing-<T>; MT1: T=isp)   the checks of tb/timing/gate.txt's group <T> (PLAN 1.5:
+#                  slopes within 0.1 clk an object, single differences within 5, 0 .. 14 where an abs check is listed;
+#                  r<kind> lines reported, not gated) on the scenes they name: those of the `all` stream (tm_items.py
+#                  --keys) cut into TIMING_STAGE_SPLIT (16) items on one queue; the table of those scenes (reported)
+#   --stage-mutants <T> (make timing-mutants T=<T>)   tools/gate/mutants.py on tb/timing/mutants_<T>.txt (MT1: each of the
+#                  stage's mechanisms taken away must fail its checks; the probe tools/timing/timing_probe.sh <T>)
+#   --fit-stage <T> (make timing-fit T=<T>)   the stage's fits, once (PLAN 0 rule 6): T=isp: MV_GAP (p2_isp_raster) on
+#                  gate.txt's group-isp fitdiff (the 2-triangle volume: mvn 0 2 1 0 - mvn 0 1 1 0), p2-offline built with
+#                  MV_GAP over TIMING_FIT_MVGAP (0 1 2 3) from copies of rtl/v1 (RTLV1, P2OFF_OBJDIR under
+#                  build/timing/fit-isp/), the least |error| (the lower on a tie); FAILS unless the RTL's MV_GAP is it
 # Ends with "<gate>: PASS" or "<gate>: FAIL"; build/gate/<gate>/summary.txt with the revision header, each step's line
 # and the time line (tools/gate/lib.sh). Environment: TIMING_J (the queue's slots, P2_J), TIMING_MUT_NJOBS (each mutant
 # build's make -j, 4), TIMING_ITEM_SECS (the report's item size, 60), TIMING_FIT_ROWS.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 mode=${1:-quick}
+stage=${2:-}
 case "$mode" in
   quick)     gate=timing-harness ;;
   --mutants) gate=timing-harness-mutants ;;
   --fit)     gate=timing-fit ;;
   --report)  gate=timing-report ;;
-  *)         echo "usage: gate_timing.sh [--mutants | --fit | --report]"; exit 2 ;;
+  --stage)   [ -n "$stage" ] || { echo "gate_timing.sh --stage <T>"; exit 2; }; gate=timing-$stage ;;
+  --stage-mutants) [ -f "tb/timing/mutants_$stage.txt" ] || { echo "gate_timing.sh --stage-mutants <T>: no tb/timing/mutants_<T>.txt"; exit 2; }
+             gate=timing-$stage-mutants ;;
+  --fit-stage) [ "$stage" = isp ] || { echo "gate_timing.sh --fit-stage isp (the stages with a fit)"; exit 2; }
+             gate=timing-fit-$stage ;;
+  *)         echo "usage: gate_timing.sh [--mutants | --fit | --report | --stage <T> | --fit-stage <T>]"; exit 2 ;;
 esac
 . "$HERE/../gate/lib.sh"
 J=${TIMING_J:-$P2_J}
@@ -67,6 +83,11 @@ note "$(tail -1 "$GATE_DIR/streams.log")"
 items=$GATE_DIR/items.txt
 : > "$items"
 L=$GATE_DIR/runs
+
+if [ "$mode" = --stage-mutants ]; then
+  gate_mutants mutants tb/timing/mutants_$stage.txt --njobs "${TIMING_MUT_NJOBS:-4}"
+  gate_end
+fi
 
 if [ "$mode" = --mutants ]; then
   # the probes read the cut stream and the all stream from build/timing/streams
@@ -109,14 +130,86 @@ if [ "$mode" = --fit ]; then
   gate_end
 fi
 
-PAL=$P2_ROOT/$TB/palette_writes.txt
-gate_step palette-writes bash -c "python3 $TM/tm_order_writes.py > '$PAL'"
-note "$(grep -h 'one every' "$GATE_DIR/palette-writes.log")"
 run_item() {    # run_item <group> <id> <estimate> <variant> <stream|-> <renders> [env ...]
   local g=$1 id=$2 est=$3 v=$4 st=$5 r=$6; shift 6
   gate_item "$items" "$g" "$id" "$est" 1 tb "runs/$v-$id.log" env P2_VR_ROW="$VR_ROW" "$@" bash $TM/tm_item.sh \
     "$EMIT/tm-$v" "$st" "$r" "$L/$v-$id.log"
 }
+
+# the scenes a group's checks name (every key of its lines), for tm_items.py --keys
+group_keys() {  # group_keys <group> <out file>
+  python3 - "$1" > "$2" <<'PYEOF'
+import re, sys
+g = sys.argv[1]
+keys = []
+for raw in open("tb/timing/gate.txt"):
+    raw = raw.split("#")[0].strip()
+    if not raw:
+        continue
+    f = [x.strip() for x in raw.split("|")]
+    if f[0] != g:
+        continue
+    for t in f[3:]:
+        t = t.split("=", 1)[1] if re.match(r"^[0-9.]+ *=", t) else t
+        for k in t.split(" - "):
+            k = " ".join(k.split())
+            if k and k not in keys:
+                keys.append(k)
+print("\n".join(keys))
+PYEOF
+}
+
+if [ "$mode" = --fit-stage ]; then
+  # MV_GAP (T=isp): p2-offline from a copy of rtl/v1 with p2_isp_raster's MV_GAP set, the fitdiff scenes on each
+  FD=$P2_ROOT/$TB/fit-$stage
+  rm -rf "$FD" && mkdir -p "$FD"
+  rtl_gap=$(sed -n 's/^ *localparam int MV_GAP = \([0-9]*\);.*/\1/p' rtl/v1/isp/p2_isp_raster.sv)
+  python3 - "$stage" > "$FD/keys.txt" <<'PYEOF'
+import sys
+for raw in open("tb/timing/gate.txt"):
+    raw = raw.split("#")[0].strip()
+    f = [x.strip() for x in raw.split("|")] if raw else []
+    if len(f) == 4 and f[0] == sys.argv[1] and f[1] == "fitdiff":
+        print("\n".join(" ".join(k.split()) for k in f[3].split(" - ")))
+PYEOF
+  sel=$(python3 $TM/tm_items.py "$SD/all.txt" --keys "$FD/keys.txt" --split 1 | cut -f2)
+  for v in ${TIMING_FIT_MVGAP:-0 1 2 3}; do
+    gate_item "$items" mvgap "$v" 120 4 tb "runs/mvgap_$v.log" env VR_ROW="$VR_ROW" bash $TM/fit_variant.sh "$v" \
+      "${FD#$P2_ROOT/}/g$v" "$sel" "$L/mvgap_$v.log"
+  done
+  gate_queue queue "$items"
+  best="" be=""
+  for v in ${TIMING_FIT_MVGAP:-0 1 2 3}; do
+    e=$(python3 $TM/gate_timing.py --spec tb/timing/gate.txt --groups "$stage" --fitdiff "$L/mvgap_$v.log" 2>&1 | tail -1)
+    note "MV_GAP $v: $e"
+    err=$(echo "$e" | awk '{ print ($NF < 0 ? -$NF : $NF) }')
+    if [ -z "$be" ] || awk -v a="$err" -v b="$be" 'BEGIN { exit !(a < b) }'; then best=$v; be=$err; fi
+  done
+  note "fit: MV_GAP $best (error $be); the RTL's (rtl/v1/isp/p2_isp_raster.sv): $rtl_gap"
+  [ -n "$best" ] && [ "$best" = "$rtl_gap" ] || { GATE_LINES+=("fit: the RTL's MV_GAP $rtl_gap is not the fit's $best: FAIL"); GATE_FAILED=1; }
+  gate_end
+fi
+
+if [ "$mode" = --stage ]; then
+  KF=$GATE_DIR/keys.txt
+  group_keys "$stage" "$KF"
+  [ -s "$KF" ] || { GATE_LINES+=("no checks of group $stage in tb/timing/gate.txt: FAIL"); GATE_FAILED=1; gate_end; }
+  note "group $stage: $(grep -c . "$KF") scenes, $(grep -c "^$stage *|" tb/timing/gate.txt) lines of tb/timing/gate.txt"
+  while IFS=$'\t' read -r id r est n; do
+    run_item "$stage" "$id" "$est" all "$SD/all.txt" "$r"
+  done < <(python3 $TM/tm_items.py "$SD/all.txt" --keys "$KF" --split "${TIMING_STAGE_SPLIT:-16}")
+  gate_queue queue "$items"
+  gate_step checks python3 $TM/gate_timing.py --spec tb/timing/gate.txt --groups "$stage" "$L"/all-*.log
+  while IFS= read -r l; do note "$l"; done < <(grep -v ': PASS$' "$GATE_DIR/checks.log" | grep -v '^timing: [0-9]')
+  note "$(grep '^timing: [0-9]' "$GATE_DIR/checks.log")"
+  gate_step table python3 $TM/gate_timing.py --table "$GATE_DIR/table.txt" "$L"/all-*.log
+  while IFS= read -r l; do note "$l"; done < <(tail -1 "$GATE_DIR/table.log")
+  gate_end
+fi
+
+PAL=$P2_ROOT/$TB/palette_writes.txt
+gate_step palette-writes bash -c "python3 $TM/tm_order_writes.py > '$PAL'"
+note "$(grep -h 'one every' "$GATE_DIR/palette-writes.log")"
 
 if [ "$mode" = --report ]; then
   OUT=$P2_ROOT/$TB/report

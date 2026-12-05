@@ -27,7 +27,8 @@
 #   --full                the same on the full set (every fit/hw test, its first 256 renders; every dump; seeds 1-5000),
 #                         both modes. Under /tmp/polly2-rtl-gate.lock
 #   --full --sample SEED  (make isp-tile-full SAMPLE=SEED) a seeded sample of the full set (PLAN 0 rule 10): every
-#                         phase-halt item (every case, in full), the always-run items (tools/gate/always_run.txt),
+#                         case family's phase-halt item (MT1, the owner's budget rule: every family touched, a case of it
+#                         in full; sample_items.py --unit family), the always-run items (tools/gate/always_run.txt),
 #                         free-running segments drawn at random within SAMPLE_BUDGET (4000) s of queue wall at J
 #                         (tools/gate/sample_items.py: predictions from the cost file, else the static estimates times
 #                         SAMPLE_EST_SCALE, "phase-halt:0.25 free-running:1.0"); the drawn segments are optional: the
@@ -164,7 +165,7 @@ if [ "$mode" != --mutants ]; then
   fi
   gate_queue queue "$items" "${qopt[@]}"
   if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
-    python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" \
+    python3 tools/gate/sample_items.py --coverage "$GATE_DIR/pq_results.tsv" --cost "$GATE_DIR/cost_before.txt" --calib-out "$GATE_DIR/cost.txt" --jobs "$J" \
       "${sscale[@]}" "$GATE_DIR/items_all.txt" "$items" > "$GATE_DIR/coverage.log"
     while IFS= read -r l; do note "$l"; done < "$GATE_DIR/coverage.log"
   fi

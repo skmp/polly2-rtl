@@ -623,14 +623,18 @@ struct Tb {
         std::vector<Pass> exp;
         std::vector<std::vector<itref::Run>> ps;
         // the SHADE ctl knows at its issue to be the entry's last carries the eoe (or a null item when it has no run);
-        // otherwise END's null item does (p2_isp_ctl)
+        // otherwise END's null item does (p2_isp_ctl). Since MT1 ctl scans the punch-through and translucent lists
+        // before SHADE(OPAQUE): a list without a primitive cuts no later run, so SHADE(OPAQUE) (PT_MV's SHADE) is the
+        // last when neither (no translucent) holds one; one eoe an entry
+        const bool ptPrim = !e.empty[4] && itref::list_has_prim(e.ptr[4]);
+        const bool trPrim = !e.empty[2] && itref::list_has_prim(e.ptr[2]);
         bool entryEnd = false;
         if (ph == P::OP_SHADE)
-            entryEnd = e.empty[4] && e.empty[2];
+            entryEnd = !ptPrim && !trPrim;
         else if (ph == P::PT_MV_SHADE)
-            entryEnd = e.empty[2];
+            entryEnd = !eoeDone && !trPrim;
         else if (ph == P::TR_SHADE)
-            entryEnd = !itref::more();
+            entryEnd = !eoeDone && !itref::more();
         else if (ph == P::END)
             entryEnd = !eoeDone;
         if (entryEnd)

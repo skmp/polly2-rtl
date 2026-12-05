@@ -4,6 +4,8 @@
 # Built from accepted runs with --write (review the diff); only the cases a run ran are checked.
 #   frames <case> <configuration> r<render> <words that differ | equal>
 #   frames-hw <kind>:<item> <configuration> r<render>[,r<render>...] <race-class differences | equal>
+frames-hw test:texctl base r7 equal
+frames-hw test:texctl vary r7 equal
 frames dump_20kdm2 base r0 equal
 frames gen_10 base r0 equal
 frames gen_10 lat1 r0 equal
@@ -40,10 +42,10 @@ frames texctl lat1 r7 equal
 frames texctl lat16 r7 equal
 frames texctl lat4 r7 equal
 frames texctl vary r7 equal
-frames texctl_bank+0e4=900 base r0 64
-frames texctl_bank+0e4=900 base r1 48
+frames texctl_bank+0e4=900 base r0 equal
+frames texctl_bank+0e4=900 base r1 equal
 frames texctl_bank+0e4=900 base r12 equal
-frames texctl_bank+0e4=900 base r13 80
+frames texctl_bank+0e4=900 base r13 equal
 frames texctl_bank+0e4=900 base r14 equal
 frames texctl_bank+0e4=900 base r15 equal
 frames texctl_bank+0e4=900 base r2 equal
@@ -52,34 +54,38 @@ frames texctl_bank+0e4=900 base r4 equal
 frames texctl_bank+0e4=900 base r5 equal
 frames texctl_bank+0e4=900 base r6 equal
 frames texctl_bank+0e4=900 base r7 equal
-frames texctl_bank+0e4=900 lat1 r0 64
-frames texctl_bank+0e4=900 lat1 r1 48
+frames texctl_bank+0e4=900 lat1 r0 equal
+frames texctl_bank+0e4=900 lat1 r1 equal
 frames texctl_bank+0e4=900 lat1 r2 equal
 frames texctl_bank+0e4=900 lat1 r3 equal
 frames texctl_bank+0e4=900 lat1 r4 equal
 frames texctl_bank+0e4=900 lat1 r5 equal
 frames texctl_bank+0e4=900 lat1 r6 equal
 frames texctl_bank+0e4=900 lat1 r7 equal
-frames texctl_bank+0e4=900 lat16 r0 64
-frames texctl_bank+0e4=900 lat16 r1 48
+frames texctl_bank+0e4=900 lat16 r0 equal
+frames texctl_bank+0e4=900 lat16 r1 equal
+frames texctl_bank+0e4=900 lat16 r12 equal
+frames texctl_bank+0e4=900 lat16 r13 equal
+frames texctl_bank+0e4=900 lat16 r14 equal
+frames texctl_bank+0e4=900 lat16 r15 equal
 frames texctl_bank+0e4=900 lat16 r2 equal
 frames texctl_bank+0e4=900 lat16 r3 equal
 frames texctl_bank+0e4=900 lat16 r4 equal
 frames texctl_bank+0e4=900 lat16 r5 equal
 frames texctl_bank+0e4=900 lat16 r6 equal
 frames texctl_bank+0e4=900 lat16 r7 equal
-frames texctl_bank+0e4=900 lat4 r0 64
-frames texctl_bank+0e4=900 lat4 r1 48
+frames texctl_bank+0e4=900 lat4 r0 equal
+frames texctl_bank+0e4=900 lat4 r1 equal
 frames texctl_bank+0e4=900 lat4 r2 equal
 frames texctl_bank+0e4=900 lat4 r3 equal
 frames texctl_bank+0e4=900 lat4 r4 equal
 frames texctl_bank+0e4=900 lat4 r5 equal
 frames texctl_bank+0e4=900 lat4 r6 equal
 frames texctl_bank+0e4=900 lat4 r7 equal
-frames texctl_bank+0e4=900 vary r0 64
-frames texctl_bank+0e4=900 vary r1 48
+frames texctl_bank+0e4=900 vary r0 equal
+frames texctl_bank+0e4=900 vary r1 equal
 frames texctl_bank+0e4=900 vary r12 equal
-frames texctl_bank+0e4=900 vary r13 80
+frames texctl_bank+0e4=900 vary r13 equal
 frames texctl_bank+0e4=900 vary r14 equal
 frames texctl_bank+0e4=900 vary r15 equal
 frames texctl_bank+0e4=900 vary r2 equal
@@ -88,5 +94,3 @@ frames texctl_bank+0e4=900 vary r4 equal
 frames texctl_bank+0e4=900 vary r5 equal
 frames texctl_bank+0e4=900 vary r6 equal
 frames texctl_bank+0e4=900 vary r7 equal
-frames-hw test:texctl base r7 equal
-frames-hw test:texctl vary r7 equal

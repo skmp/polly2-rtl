@@ -10,7 +10,9 @@
 //   type 110         nothing (refsw3 prints "not handled" and goes on; GAP isp 15 #15)
 //
 // Read-ahead [G OLW_AHEAD = 8 words, ARCHITECTURE 6; T1]: from the list's start (and from a link's target) the walker
-// requests consecutive words while fewer than OLW_AHEAD are requested and not yet consumed; the words wait in p2_mem's
+// requests consecutive words as blocks of OLW_BURST (8, MT1: one block read once every word requested before has been
+// consumed, so that the parameter reads between them change the VRAM row once a block, not twice an object [M tim 3.1a
+// "one list-block fetch each"]; MT0 refilled a word at a time); the words wait in p2_mem's
 // response buffer for C1 (RSP_N >= OLW_AHEAD). At a link or the end of the list the words requested past it are
 // consumed and dropped (counted, in order: the client's responses come back in request order). The words read past the
 // end are never used. [M tim 3.1: a pointer to an empty list costs 20-31 clk: this read's latency through p2_mem and the
@@ -53,7 +55,9 @@ module p2_isp_olw
   input  logic [31:0]   m_rdata
 );
   localparam int OLW_AHEAD = 8;     // [G] ARCHITECTURE 6, T1
+  localparam int OLW_BURST = 8;     // words a block read [G] MT1
   localparam int AB = $clog2(OLW_AHEAD + 1);
+  logic [AB-1:0] bcnt;              // words of the block read still to request
 
   logic          walking;           // words are still to be requested and consumed (the end not yet met)
   logic          scan;              // the walk is a scan
@@ -99,7 +103,9 @@ module p2_isp_olw
 
   // ---------------------------------------------------------------------------------------------- the requests
   // none in the clock a link is consumed: the words in flight are then exactly the ones to drop
-  assign m_v    = walking && !take_link && !take_hit && ahead != AB'(OLW_AHEAD);
+  logic bstart;
+  assign bstart = bcnt == '0 && 32'(ahead) + OLW_BURST <= OLW_AHEAD;
+  assign m_v    = walking && !take_link && !take_hit && (bcnt != '0 || bstart);
   assign m_addr = fa;
 
   logic pop;
@@ -107,14 +113,19 @@ module p2_isp_olw
   always_ff @(posedge clk) begin
     if (rst) begin
       walking <= 1'b0;
+      bcnt    <= '0;
       ahead   <= '0;
       drop    <= '0;
     end else begin
       ahead <= AB'(ahead + AB'(m_v && m_rdy) - AB'(pop));
       if (m_v && m_rdy)
+        bcnt <= (bcnt == '0 ? AB'(OLW_BURST) : bcnt) - AB'(1);
+      if (m_v && m_rdy)
         fa <= fa + 24'd4;
       if (drop != '0 && pop)
         drop <= drop - AB'(1);
+      if (take_link || take_hit || cmd_v)
+        bcnt <= '0;
       if (take_link) begin
         // the words requested after the link: in flight, dropped as they come back (this one is popped now)
         drop <= AB'(ahead - AB'(1));

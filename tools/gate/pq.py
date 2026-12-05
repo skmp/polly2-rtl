@@ -32,6 +32,10 @@ decides).
 lists ("<group>\t<id>" lines) starts only while its predicted end (the queue's elapsed seconds + its prio) is within the
 deadline; else its verdict is "skipped" (neither a pass nor a failure, not in the cost file), counted in its group's
 line ("<k> not started (the deadline)") and in pq_results.tsv. The other items always run.
+Progress (the owner, MT1; pqlib.Progress): a line "item <i>/<N> <group> <id> elapsed <s> eta <s>" as each item ends
+(stdout, and the gate's terminal through P2_PROGRESS_FD); --progress <file> (build/gate/<gate>/progress.txt) overwritten
+with one line: the step, items done / total, the last, the running ones, elapsed, the ETA (the remaining predicted
+seconds x slots at the rate of the finished ones) and the failures so far.
 """
 import argparse
 import os
@@ -66,6 +70,7 @@ def main():
     ap.add_argument("--cancel-group-on-fail", action="store_true")
     ap.add_argument("--optional", default="")
     ap.add_argument("--deadline", type=float, default=0.0)
+    ap.add_argument("--progress", default="")
     a = ap.parse_args()
     J = a.jobs or pqlib.default_jobs()
     cost = pqlib.read_cost(a.cost) if a.cost else {}
@@ -94,6 +99,9 @@ def main():
         os.makedirs(os.path.dirname(it["log"]), exist_ok=True)
     pool = pqlib.Pool(J)
     t0 = time.monotonic()
+    nm = lambda it: f"{it['group']} {it['id']}"
+    prog = pqlib.Progress(len(items), a.progress, a.name, "item",
+                          weights={nm(it): max(1.0, it["prio"]) * it["slots"] for it in items})
 
     def job(it):
         def fn():
@@ -101,22 +109,28 @@ def main():
             if it["optional"] and a.deadline > 0 and it["start"] + it["prio"] > a.deadline:
                 it["verdict"] = "skipped"
                 it["end"] = it["start"]
+                prog.done(nm(it) + " (skipped: the deadline)", True, weight=max(1.0, it["prio"]) * it["slots"])
                 return
-            st, wall, cpu = pqlib.run_cmd(pool, it["cmd"], it["log"], group=it["group"])
-            it["end"] = time.monotonic() - t0
-            it["wall"], it["cpu"] = wall, cpu
-            if st is None:
-                it["verdict"] = "cancelled"
-                return
-            ok = st == 0
-            if ok and it["kind"] == "tb":
-                ll = last_lines(it["log"], 1)
-                ok = bool(ll) and ll[-1].endswith(": PASS")
-            it["verdict"] = "PASS" if ok else "FAIL"
-            it["exit"] = st
-            if not ok and a.cancel_group_on_fail:
-                pool.cancel(it["group"])
+            prog.start(nm(it))
+            run_item(it)
+            prog.done(nm(it), it["verdict"] in ("PASS", "cancelled"))
         return fn
+
+    def run_item(it):
+        st, wall, cpu = pqlib.run_cmd(pool, it["cmd"], it["log"], group=it["group"])
+        it["end"] = time.monotonic() - t0
+        it["wall"], it["cpu"] = wall, cpu
+        if st is None:
+            it["verdict"] = "cancelled"
+            return
+        ok = st == 0
+        if ok and it["kind"] == "tb":
+            ll = last_lines(it["log"], 1)
+            ok = bool(ll) and ll[-1].endswith(": PASS")
+        it["verdict"] = "PASS" if ok else "FAIL"
+        it["exit"] = st
+        if not ok and a.cancel_group_on_fail:
+            pool.cancel(it["group"])
 
     for it in items:
         it.update(verdict="cancelled", wall=0.0, cpu=0.0, start=0.0, end=0.0)
