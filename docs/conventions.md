@@ -724,7 +724,13 @@ other:
   PLAN 0 rule 6). `make timing-fit T=<stage>`: the stage's fits, once (isp: `MV_GAP`, p2-offline built per value from
   copies of rtl/v1, `tools/timing/fit_variant.sh`; it fails unless the RTL's value is the fit's). `make timing-mutants
   T=<stage>`: `tb/timing/mutants_<stage>.txt` through `tools/timing/timing_probe.sh <stage>`. MT1's gate, its fit and its
-  mutants: docs/timing.md 12.
+  mutants: docs/timing.md 12. MT2 (`T=ispq`, docs/timing.md 13): a group's scenes come from the stream that has them (the
+  all emission, else the cut one); the kinds `runs` (analyze.py table 27's runs left at the ISP's end from two scenes,
+  within `RUNS` 5), `fitruns` (a fit's point; never gated by the stage gate, PLAN 0 rule 6: MT2 round 2 gated it, round 3 reverted that), `rfitruns` (a planned fit
+  point that is reported: printed with the sum over every point, never fitted on) and `rhidden` (table 24's runs hidden ahead of the shading, reported); `make
+  timing-fit T=ispq` fits `RUNQ_N` x `PXQ_PIX` on a grid, then `PXQ_RUNS` at that point (a tie keeps the RTL's) (`fit_variant.sh NAME=value,...`: MV_GAP, RUNQ_N, PXQ_PIX,
+  PXQ_RUNS, the packages read from the copy); the probe `timing_probe.sh <group>` serves any stage; `p2_core.sv` is read
+  from `$(RTLV1)` (tb/mk/core.mk), so a copy of the tree (a mutant, a fit) can change it.
   The text below is the plan as it was.
 - **How to obtain the timemeas scenes (GAP, closed by MT0).** The scenes are console-only code, so the RTL cannot replay them
   unchanged. Two options:
@@ -759,6 +765,13 @@ This is the shrike4, wren7 and caique rule: every mechanism has a planted bug th
   - it copies the unit's files into `build/mut/<unit>/<id>/`;
   - it refuses a fragment that does not occur **exactly once**, so a mutant can never silently be the original;
   - it rebuilds with the copy, by overriding the fragment's source-list variable, and runs the probe;
+  - only files the build reads **through that variable** can be mutated: a file a makefile names by its literal
+    `rtl/v1/...` path (core.mk's `P2_PKG_SRC` packages and `p2_hw_check.sv`, tsp_setup.mk's `TSP_PKG`, the entry queue
+    `p2_isp_entq.sv`) is built from rtl/v1 whatever the copy holds, so such a mutant would build unchanged and only show
+    as SURVIVED. MT2 round 3: `mutants.py` refuses a whole-tree (`@dir rtl/v1 RTLV1`) mutant of such a file (it scans
+    tb/mk/*.mk for literal rtl/v1 paths); edit the value where the build reads it, or give the file its own `@dir`
+    variable (as `ZW_DIR` does for p2_zword_pkg.sv). The fit scripts (tools/timing/fit_variant.sh) copy the packages
+    themselves and are not affected;
   - the unmodified build must pass every probe first (the control);
   - it exits 1 if the control fails or any mutant survives.
 - Leave out equivalent mutants, with a note. Judge coverage by mutants, not by run counts. wren7's random-instruction
@@ -789,6 +802,39 @@ This is the shrike4, wren7 and caique rule: every mechanism has a planted bug th
     group. The summary gives the sample
     (items, weight, families) and its predicted wall, and after the queue the actual wall (`sample: wall predicted ...,
     actual ...`). sort-full keeps every stream case (`--unit case`; it fits its budget).
+  - **The calibration** (the owner, MT2; replaces the `#calib` factor above, which swung from run to run): per group and
+    family from measured per-item cost. `sample_items.py`'s Model takes every measurement of an item, the cost file's
+    entries (the fifth column numbers the run) and its history `build/gate/<gate>/cost.txt.hist` (each sampled run's
+    measured items, appended by the coverage step), fits each run's speed per group from the items measured in more than
+    one run (the reference: the linked runs' median speed, MT2 round 2; the latest run as the anchor let one slow run
+    double every prediction) and predicts an item by its own cost at that speed; an item never
+    measured by the same case in another configuration times the case's own ratio of the two (from the quick gate's cost
+    file, `--also`: frames-full reads make frames', frames-hw-full make frames-hw'; vary / base runs 1x to 33x by case),
+    else the groups' median ratio, else its static estimate times its family's median measured / estimate in the group (3
+    or more measured), else its group's. The history survives `gate_begin` (tools/gate/lib.sh). `pq.py` corrects the deadline per group as the queue goes (`<gate>: deadline correction ...`).
+    MT2 round 3 (the verifier: measured / predicted still ran 0.35 .. 2.4 by group and day, and a fast run ended at half
+    its budget because the queue could only drop draws): the optional items start after every mandatory one (pqlib's
+    `tier`; in their random draw order, not longest first: that had spent the budget on the largest draws, 32 of 297 free-running families touched) and `sample_items.py` lists an optional pool of `OVERDRAW` (3) x the budget's
+    CPU, so the corrected deadline decides in both directions how many run; the sample's "predicted wall" counts the
+    mandatory items and the draws within the budget's own prediction, the coverage's `sample: ran <group>` lines give
+    what ran, the families it touched and those it did not. The sample
+    and coverage lines print the model per group (the static factor, the runs' speeds) and per group the item seconds
+    predicted against measured.
+  - **Heavy families** (MT2): a family of an `--every` group whose cheapest item is predicted over 0.25 x the budget is
+    covered by that item cut to its first R renders (R from an earlier run's measured prefix a render where there is one:
+    a case's renders do not cost alike) (`--reduce <group>:tb|frames`: isp-tile-full's phase-halt cases through
+    the testbench's `--renders`, frames-full's base cases through `FRAMES_RENDERS=<R>` of frames_run.sh / frames_cmp.py),
+    never dropped; `sample: reduced ...` says which renders and items it leaves out, and `sample: left out ...` per group
+    the items, the weight and the families not touched. MT2 round 2: frames-hw-full's tests are reduced too
+    (`--reduce test-base:hw`, `test-vary:hw`: frames_hw_run.sh's `FRAMES_HW_CUT=<R>` cuts the stream after its R-th check
+    point, a page dump or a readback, and frames_hw_cmp.py compares the pages and readbacks before it; a reduced item's
+    VRAM-race renders are checked against tb/frames/races_expected.txt unless the whole item has listed ones, then
+    reported as not checked); the gate's pre-filter on the raw last cost is gone. A set (a reader over a whole page set)
+    has no reducer: taken whole up to the budget, past it listed and left to the exhaustive run. A mandatory item
+    (always-run or a family's) over 0.25 x the budget is cut where its group has a reducer; while the mandatory items are
+    predicted over 0.7 of the budget's CPU the dearest reducible ones are cut to one common cap; every group left empty
+    gets one cheaper item at random (every configuration touched). An item never measured is drawn at random only while
+    predicted at 0.1 x the budget or less (such predictions ran 2 to 5 times short).
 - **Progress** (the owner, MT1). Every queue and every mutant gate reports as it goes: `tools/gate/pqlib.py`'s `Progress`
   prints `mutant i/N <unit>.<id> elapsed <s> eta <s>` as each mutant's verdict is decided (`mutants.py`: every mutant
   gate, frames-unit-mutants and timing-harness-mutants included) and `item i/N <group> <id> elapsed <s> eta <s>` as each

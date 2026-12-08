@@ -31,7 +31,13 @@ decides).
 --optional <file> --deadline <s> (a sampled full gate's random draws, tools/gate/sample_items.py): an item the file
 lists ("<group>\t<id>" lines) starts only while its predicted end (the queue's elapsed seconds + its prio) is within the
 deadline; else its verdict is "skipped" (neither a pass nor a failure, not in the cost file), counted in its group's
-line ("<k> not started (the deadline)") and in pq_results.tsv. The other items always run.
+line ("<k> not started (the deadline)") and in pq_results.tsv. The other items always run. MT2: the predicted seconds the
+deadline uses are corrected as the queue goes, per group: times the measured / predicted wall of the group's items
+finished so far (5 or more; else of every group's; clipped to 0.3 .. 3), so a box slower or faster than the prediction's
+drops or keeps optional items early (a line "<name>: deadline correction ..." at the end). MT2 round 3 (the verifier: a
+fast run ended at half the budget, the queue only ever dropped items): the optional items start after every mandatory
+one (pqlib tier 1) in their draw order (the optional file's third column), and sample_items.py lists more of them than the budget's prediction
+(OVERDRAW), so a run faster than predicted keeps starting them until the deadline instead of running out.
 Progress (the owner, MT1; pqlib.Progress): a line "item <i>/<N> <group> <id> elapsed <s> eta <s>" as each item ends
 (stdout, and the gate's terminal through P2_PROGRESS_FD); --progress <file> (build/gate/<gate>/progress.txt) overwritten
 with one line: the step, items done / total, the last, the running ones, elapsed, the ETA (the remaining predicted
@@ -74,12 +80,12 @@ def main():
     a = ap.parse_args()
     J = a.jobs or pqlib.default_jobs()
     cost = pqlib.read_cost(a.cost) if a.cost else {}
-    optional = set()
+    optional = {}               # (group, id) -> draw rank (third column, else the file's order)
     if a.optional:
-        for line in open(a.optional):
+        for n, line in enumerate(open(a.optional)):
             f = line.rstrip("\n").split("\t")
             if len(f) >= 2:
-                optional.add((f[0], f[1]))
+                optional[(f[0], f[1])] = float(f[2]) if len(f) >= 3 else float(n)
     items, groups = [], []
     for n, line in enumerate(open(a.items), 1):
         line = line.rstrip("\n")
@@ -103,16 +109,37 @@ def main():
     prog = pqlib.Progress(len(items), a.progress, a.name, "item",
                           weights={nm(it): max(1.0, it["prio"]) * it["slots"] for it in items})
 
+    import threading
+    obs = {}                    # MT2: group -> [measured wall, predicted] of the items finished
+    obs_lock = threading.Lock()
+
+    def corr(g):
+        with obs_lock:
+            v = obs.get(g)
+            if v and v[2] >= 5:
+                m, p = v[0], v[1]
+            elif sum(x[2] for x in obs.values()) >= 5:
+                m, p = sum(x[0] for x in obs.values()), sum(x[1] for x in obs.values())
+            else:
+                m, p = 0.0, 0.0
+        return min(3.0, max(0.3, m / p)) if p > 0 else 1.0
+
     def job(it):
         def fn():
             it["start"] = time.monotonic() - t0
-            if it["optional"] and a.deadline > 0 and it["start"] + it["prio"] > a.deadline:
+            if it["optional"] and a.deadline > 0 and it["start"] + it["prio"] * corr(it["group"]) > a.deadline:
                 it["verdict"] = "skipped"
                 it["end"] = it["start"]
                 prog.done(nm(it) + " (skipped: the deadline)", True, weight=max(1.0, it["prio"]) * it["slots"])
                 return
             prog.start(nm(it))
             run_item(it)
+            if it["verdict"] in ("PASS", "FAIL") and it["prio"] > 0:
+                with obs_lock:
+                    v = obs.setdefault(it["group"], [0.0, 0.0, 0])
+                    v[0] += it["wall"]
+                    v[1] += it["prio"]
+                    v[2] += 1
             prog.done(nm(it), it["verdict"] in ("PASS", "cancelled"))
         return fn
 
@@ -134,7 +161,12 @@ def main():
 
     for it in items:
         it.update(verdict="cancelled", wall=0.0, cpu=0.0, start=0.0, end=0.0)
-        pool.submit(it["prio"], it["slots"], job(it), group=it["group"])
+        # MT2 round 3: the optional items after every mandatory one (tier 1), in their draw order (the optional file's
+        # third column: a random sample whatever the deadline leaves; longest first had spent the budget on the largest
+        # draws, 32 of 297 free-running families touched), so that a fast run keeps starting them until the deadline and a
+        # mandatory item never waits behind one
+        pool.submit(it["prio"], it["slots"], job(it), group=it["group"], tier=1 if it["optional"] else 0,
+                    key=optional[(it["group"], it["id"])] if it["optional"] else None)
     pool.wait()
     wall = time.monotonic() - t0
     ok_all = not pool.errors
@@ -191,6 +223,9 @@ def main():
     if a.cost:
         pqlib.write_cost(a.cost, [(it["group"], it["id"], it["wall"], it["cpu"]) for it in items
                                   if it["verdict"] in ("PASS", "FAIL")], set(groups))
+    if a.deadline > 0:
+        print(f"{a.name}: deadline correction (measured / predicted wall): " + ", ".join(
+            f"{g} {v[0] / v[1]:.2f} ({v[2]} items)" for g, v in obs.items() if v[1] > 0))
     cpu = sum(it["cpu"] for it in items)
     slow = max(items, key=lambda it: it["wall"]) if items else None
     util = 100.0 * cpu / (wall * J) if wall > 0 else 0.0

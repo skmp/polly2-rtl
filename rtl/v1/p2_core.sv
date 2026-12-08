@@ -21,7 +21,9 @@
 // A render: STARTRENDER's `start` restarts p2_seq at REGION_BASE and empties the per-render state (`flush`: the TSP store,
 // run start, the texture cache, the tile buffers' controller, the write-out's stream and strip number). Nothing else is
 // reset by a render: the ISP's buffers, the tile buffers, which is buffer 1 and offsKept carry over (ARCHITECTURE 1.4).
-// ev_isp: the run queue accepted the last entry's eoe item and p2_isp_ctl is done (MT1); ev_tsp, ev_vid: p2_tbuf_ctl. soft_rst (SOFTRESET bit 1) is
+// ev_isp: the run queue accepted the last entry's eoe item (MT2: the ISP's bit is the last run accepted, ARCHITECTURE
+// 3.4.8 [I], docs/timing.md 13); ev_tsp, ev_vid: p2_tbuf_ctl's, held while p2_isp_ctl still runs the last entry's later
+// phases (MT2: a render ends only when the ISP's controller has finished with it). soft_rst (SOFTRESET bit 1) is
 // decoded by p2_regs; which state it clears is GAP (F11; ARCHITECTURE 1.3 item 5): M12 wires it to nothing (p2-offline,
 // like refsw3-offline, never sends it to the core).
 module p2_core
@@ -217,13 +219,13 @@ module p2_core
     .cmd_opinpt, .cmd_last, .cmd_rec, .idle(cut_idle), .c_re, .c_row, .c_depth, .c_tag, .k_valid, .k_st0, .k_rendered,
     .cv_we, .cv_row, .cv_lane, .cs_we, .cs_row, .cs_lane, .cs_data, .bar_ok, .rs_v, .rs_rdy, .rs, .eq_v(eqi_v),
     .eq_rdy(eqi_rdy), .eq(eqi), .ev_isp(cut_ev));
-  // ev_isp: the last entry's eoe accepted and p2_isp_ctl done with it (MT1: SHADE(OPAQUE) may carry the eoe while ctl
-  // still runs the entry's later phases, which then cut nothing: their sweeps and walks end before the render does)
-  logic isp_eoe_q;
-  always_ff @(posedge clk)
-    if (rst || start || ev_isp) isp_eoe_q <= 1'b0;
-    else if (cut_ev && eqi.last) isp_eoe_q <= 1'b1;
-  assign ev_isp = (isp_eoe_q || (cut_ev && eqi.last)) && !ctl_busy;
+  // ev_isp: the last entry's eoe item accepted by the run queue (MT2, ARCHITECTURE 3.4.8 [I] "the last run accepted";
+  // docs/timing.md 13: MT1's "and p2_isp_ctl done" put the empty later phases of the last entry (a punch-through phase
+  // whose list holds no primitive: PT_INIT, PT_FINAL, the PT_MOD walk behind the row barrier, an empty PT_MV SHADE)
+  // between the last run and the bit, 155 clk at ispq's 0888 background, and the runs-left points then fell short by
+  // 4 / 7 / 14 at 32 / 16 / 8 pixels a run). SHADE(OPAQUE) may carry the eoe while ctl still runs those phases, which cut
+  // nothing; their sweeps and walks still end before the render does: ev_tsp / ev_vid wait for ctl (below).
+  assign ev_isp = cut_ev && eqi.last;
   p2_isp_entq u_tileq (.clk, .rst, .in_v(tq_in_v), .in_rdy(tq_in_rdy), .in_d(cmd_rec), .out_v(tq_v), .out_rdy(tq_rdy),
     .out_d(tq_d));
 
@@ -252,9 +254,9 @@ module p2_core
   // ---------------------------------------------------------------------------------------------- the run queue, the sorter
   logic       q_v, q_rdy, so_v, so_rdy, so_nd;
   p2_rs_t     q_d, so_d;
-  logic [$clog2(300 + 1)-1:0] runq_occ;   // statistics (the timing tap, +occlog); p2_runq's RUNQ_N 300
-  p2_runq u_runq (.clk, .rst, .in_v(rs_v), .in_rdy(rs_rdy), .in_d(rs), .out_v(q_v), .out_rdy(q_rdy), .out_d(q_d),
-    .occ(runq_occ));
+  logic [$clog2(P2_RUNQ_N + 1)-1:0] runq_occ;   // statistics (the timing tap, +occlog)
+  p2_runq #(.RUNQ_N(P2_RUNQ_N)) u_runq (.clk, .rst, .in_v(rs_v), .in_rdy(rs_rdy), .in_d(rs), .out_v(q_v),
+    .out_rdy(q_rdy), .out_d(q_d), .occ(runq_occ));
   p2_sort u_sort (.clk, .rst, .cfg_on(span_sort_cfg[0]), .cfg_offs(span_sort_cfg[8]), .in_v(q_v), .in_rdy(q_rdy),
     .in_d(q_d), .out_v(so_v), .out_rdy(so_rdy), .out_d(so_d), .out_new_drain(so_nd), .t_full(), .t_wait(), .t_end());
   logic       eq_v, eq_rdy;
@@ -340,14 +342,29 @@ module p2_core
   logic [31:0] wo_data;
   logic [5:0]  wo_tx, wo_ty;
   logic        tctl_idle;              // statistics (the timing tap, +occlog)
+  logic        tb_ev_tsp, tb_ev_vid;   // p2_tbuf_ctl's end events, before the hold for ctl (below)
   p2_tbuf u_tbuf (.clk, .rst, .swap(tb_swap), .sel(),
     .rd_en(tb_rd_en), .rd_idx(tb_rd_idx), .rd_b2(tb_rd_b2), .rd_b1_data(tb_rd_b1_data), .rd_b2_data(tb_rd_b2_data),
     .wr_en(tb_wr_en), .wr_b2(tb_wr_b2), .wr_idx(tb_wr_idx), .wr_data(tb_wr_data),
     .wo_re, .wo_idx, .wo_gnt, .wo_data,
     .dbg_we(1'b0), .dbg_b2(1'b0), .dbg_idx('0), .dbg_wdata('0), .dbg_b1(), .dbg_b2_data());
   p2_tbuf_ctl #(.P2_HS(P2_HS)) u_tctl (.clk, .rst, .flush, .p10_eoe(t_p10 && p10c.eoe), .eq_v, .eq_rdy, .eq(eq_d),
-    .swap(tb_swap), .hold(tb_hold), .wo_start, .wo_tx, .wo_ty, .wo_eof, .wo_busy, .wo_rd_done, .ev_tsp, .ev_vid,
-    .idle(tctl_idle));
+    .swap(tb_swap), .hold(tb_hold), .wo_start, .wo_tx, .wo_ty, .wo_eof, .wo_busy, .wo_rd_done, .ev_tsp(tb_ev_tsp),
+    .ev_vid(tb_ev_vid), .idle(tctl_idle));
+  // ev_tsp, ev_vid: p2_tbuf_ctl's, held while p2_isp_ctl still runs the last entry's later phases (MT2: ev_isp no longer
+  // waits for them, above; the render's end does, so the next STARTRENDER never finds ctl busy: MT1's first try without
+  // the wait failed 22 frames items). In every timed scene the TSP ends long after ctl (no clock moves).
+  logic ev_tsp_q, ev_vid_q;
+  always_ff @(posedge clk)
+    if (rst || start) begin
+      ev_tsp_q <= 1'b0;
+      ev_vid_q <= 1'b0;
+    end else begin
+      ev_tsp_q <= (ev_tsp_q || tb_ev_tsp) && ctl_busy;
+      ev_vid_q <= (ev_vid_q || tb_ev_vid) && ctl_busy;
+    end
+  assign ev_tsp = (ev_tsp_q || tb_ev_tsp) && !ctl_busy;
+  assign ev_vid = (ev_vid_q || tb_ev_vid) && !ctl_busy;
   p2_wout u_wout (.clk, .rst, .flush, .fb_w_ctrl, .fb_w_linestride, .fb_w_sof1, .fb_w_sof2, .fb_x_clip, .fb_y_clip,
     .fb_r_ctrl, .scaler_ctl, .y_coeff, .start(wo_start), .tx(wo_tx), .ty(wo_ty), .eof(wo_eof), .busy(wo_busy),
     .rd_done(wo_rd_done), .rd_re(wo_re), .rd_idx(wo_idx), .rd_gnt(wo_gnt), .rd_data(wo_data),
@@ -389,6 +406,7 @@ module p2_core
   //   p2: timing isp <c> tsp <c> vid <c> ent <n> obj <n> obj0 <c> prim <n> ho <n> cull <n> rdesc <n> runs <n>
   //              null <n> cut0 <c> cut1 <c> cutbusy <n> qisp <n> qmax <n> sorted <n> jobs <n> setups <n> rstart <n>
   //              pxq <n> px <n> px0 <c> px1 <c> tex <n> miss <n> fill <n> wo <n> wo0 <c> wow <n> wow0 <c> wow1 <c>
+  //              lsort <n> lrst <n> lpxq <n> lpx <n>
   // <c>: a clock counted as p2-offline's isp / tsp / video (the STARTRENDER write is clock 0; `start` is clock 1), -1 when
   // it did not happen; <n>: a count over the render. What each counts (a handshake or a pulse of the signal named):
   //   ent ent_v&&ent_rdy (region array entries), obj ob_v&&ob_rdy (objects out of p2_isp_olw; obj0 the first), prim
@@ -399,13 +417,15 @@ module p2_core
   //   setups `done` (primitives set up), rstart rd2_v&&rd2_rdy (runs started), pxq pq_v&&pq_rdy (runs into the pipe), px
   //   t_p10 (points leaving P10; px0 / px1 the first and the last), tex VRAM texture requests granted, miss / fill the
   //   texture cache's misses / clocks filling, wo wo_start (tiles written out; wo0 the first), wow VRAM write-out words
-  //   granted (wow0 / wow1 the first and the last).
+  //   granted (wow0 / wow1 the first and the last). MT2: lsort, lrst, lpxq, lpx the counts sorted, rstart, pxq and px at
+  //   ev_isp (with runs and qisp: where the runs still to shade sit when the ISP ends, docs/timing.md 13).
   // It reads p2_core's wires only and changes no clock.
   bit     tm_en = 1'b0;
   bit     tm_run = 1'b0;
   longint tm_c, tm_isp, tm_tsp, tm_vid, tm_obj0, tm_cut0, tm_cut1, tm_px0, tm_px1, tm_wo0, tm_wow0, tm_wow1;
   longint tm_ent, tm_obj, tm_prim, tm_ho, tm_cull, tm_rdesc, tm_runs, tm_null, tm_cutbusy, tm_qisp, tm_qmax, tm_sorted,
-          tm_jobs, tm_setups, tm_rstart, tm_pxq, tm_px, tm_tex, tm_miss, tm_fill, tm_wo, tm_wow;
+          tm_jobs, tm_setups, tm_rstart, tm_pxq, tm_px, tm_tex, tm_miss, tm_fill, tm_wo, tm_wow, tm_lsort, tm_lrst,
+          tm_lpxq, tm_lpx;
   initial tm_en = $test$plusargs("p2timing");
   always @(posedge clk)
     if (tm_en && !rst) begin
@@ -414,7 +434,8 @@ module p2_core
         tm_c = 1;
         {tm_isp, tm_tsp, tm_vid, tm_obj0, tm_cut0, tm_cut1, tm_px0, tm_px1, tm_wo0, tm_wow0, tm_wow1} = {11{64'(-1)}};
         {tm_ent, tm_obj, tm_prim, tm_ho, tm_cull, tm_rdesc, tm_runs, tm_null, tm_cutbusy, tm_qisp, tm_qmax, tm_sorted,
-         tm_jobs, tm_setups, tm_rstart, tm_pxq, tm_px, tm_tex, tm_miss, tm_fill, tm_wo, tm_wow} = '0;
+         tm_jobs, tm_setups, tm_rstart, tm_pxq, tm_px, tm_tex, tm_miss, tm_fill, tm_wo, tm_wow, tm_lsort, tm_lrst,
+         tm_lpxq, tm_lpx} = '0;
       end else if (tm_run)
         tm_c = tm_c + 1;
       if (tm_run) begin
@@ -462,6 +483,7 @@ module p2_core
         if (ev_isp && tm_isp < 0) begin
           tm_isp  = tm_c;
           tm_qisp = 64'(runq_occ);
+          {tm_lsort, tm_lrst, tm_lpxq, tm_lpx} = {tm_sorted, tm_rstart, tm_pxq, tm_px};
         end
         if (ev_tsp && tm_tsp < 0) tm_tsp = tm_c;
         if (ev_vid && tm_vid < 0) tm_vid = tm_c;
@@ -472,7 +494,8 @@ module p2_core
                   tm_rdesc, tm_runs, tm_null, tm_cut0, tm_cut1, tm_cutbusy, tm_qisp, tm_qmax, tm_sorted);
           $fwrite(32'h8000_0002, " jobs %0d setups %0d rstart %0d pxq %0d px %0d px0 %0d px1 %0d tex %0d miss %0d fill %0d",
                   tm_jobs, tm_setups, tm_rstart, tm_pxq, tm_px, tm_px0, tm_px1, tm_tex, tm_miss, tm_fill);
-          $fwrite(32'h8000_0002, " wo %0d wo0 %0d wow %0d wow0 %0d wow1 %0d\n", tm_wo, tm_wo0, tm_wow, tm_wow0, tm_wow1);
+          $fwrite(32'h8000_0002, " wo %0d wo0 %0d wow %0d wow0 %0d wow1 %0d", tm_wo, tm_wo0, tm_wow, tm_wow0, tm_wow1);
+          $fwrite(32'h8000_0002, " lsort %0d lrst %0d lpxq %0d lpx %0d\n", tm_lsort, tm_lrst, tm_lpxq, tm_lpx);
           tm_run = 1'b0;
         end
       end
@@ -608,7 +631,7 @@ module p2_core
       $fwrite(occ_fd, "U 19 WOUT\nU 20 MEM\nU 21 TEXSTALL\nU 22 PTC\nU 23 IBUF\nU 24 TILEQ\nU 25 ENTQ\nU 26 REGS\n");
       $fwrite(occ_fd, "V 0 isp_tx\nV 1 isp_ty\nV 2 runq_n\nV 3 pxq_pix\nV 4 pxq_runs\nV 5 wo_tx\nV 6 wo_ty\nV 7 entries\n");
       $fwrite(occ_fd, "V 8 tileq_n\nV 9 entq_n\nV 10 reg_wrs\n");
-      $fwrite(occ_fd, "F 10 2 300\nF 16 3 %0d\nF 24 8 32\nF 25 9 32\n", P2_PXQ_PIX);
+      $fwrite(occ_fd, "F 10 2 %0d\nF 16 3 %0d\nF 24 8 32\nF 25 9 32\n", P2_RUNQ_N, P2_PXQ_PIX);
       $fwrite(occ_fd, "T 0 TEX$FILL stall\n");
     end
   end

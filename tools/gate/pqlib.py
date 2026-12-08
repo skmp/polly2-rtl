@@ -55,9 +55,13 @@ class Pool:
         self.live = {}              # seq -> (start time, prio, weight) of the running tasks
         self.pole = os.environ.get("P2_POLE", "1") != "0"
 
-    def submit(self, prio, weight, fn, group=None):
+    def submit(self, prio, weight, fn, group=None, tier=0, key=None):
+        """tier (MT2 round 3): a lower tier starts first whatever the prio (pq.py --optional: the mandatory items before
+        the optional ones); within a tier the lowest key first, by default -prio (longest first; pq.py gives the optional
+        items their random draw order instead). prio stays the predicted seconds the pole rule uses"""
         with self.cv:
-            heapq.heappush(self.heap, (-prio, self.seq, min(max(1, int(weight)), self.slots), fn, group))
+            heapq.heappush(self.heap, (tier, -prio if key is None else key, self.seq, min(max(1, int(weight)), self.slots),
+                                       fn, group, prio))
             self.seq += 1
             self.cv.notify_all()
 
@@ -78,16 +82,16 @@ class Pool:
     def _take(self, room):
         """the next task to start in `room` slots (the lock held): the head if it fits, else the first that fits; None
         if none"""
-        while self.heap and self.heap[0][4] is not None and self.heap[0][4] in self.cancelled:
+        while self.heap and self.heap[0][5] is not None and self.heap[0][5] in self.cancelled:
             heapq.heappop(self.heap)
         if not self.heap:
             return None
-        if self.heap[0][2] <= room:
+        if self.heap[0][3] <= room:
             return heapq.heappop(self.heap)
         for i, t in enumerate(sorted(self.heap)):
-            if t[4] is not None and t[4] in self.cancelled:
+            if t[5] is not None and t[5] in self.cancelled:
                 continue
-            if t[2] <= room:
+            if t[3] <= room:
                 self.heap.remove(t)
                 heapq.heapify(self.heap)
                 return t
@@ -103,20 +107,20 @@ class Pool:
         if P <= 0:
             return self.slots
         W = sum(r * w for r, w in rem) - P * pw
-        W += sum(-t[0] * t[2] for t in self.heap if not (t[4] is not None and t[4] in self.cancelled))
+        W += sum(t[6] * t[3] for t in self.heap if not (t[5] is not None and t[5] in self.cancelled))
         return max(1, min(self.slots, pw + math.ceil(1.25 * W / P)))
 
     def _run(self, t):
         try:
-            t[3]()
+            t[4]()
         except Exception as e:          # a bug in a task: recorded, the pool goes on
             with self.cv:
                 self.errors.append(repr(e))
         finally:
             with self.cv:
-                self.free += t[2]
+                self.free += t[3]
                 self.running -= 1
-                self.live.pop(t[1], None)
+                self.live.pop(t[2], None)
                 self.cv.notify_all()
 
     def wait(self):
@@ -127,9 +131,9 @@ class Pool:
                 room = self.free - (self.slots - self._cap())
                 t = self._take(self.free) if room > 0 and self.free > 0 else None
                 if t is not None:
-                    self.free -= t[2]
+                    self.free -= t[3]
                     self.running += 1
-                    self.live[t[1]] = (time.monotonic(), -t[0], t[2])
+                    self.live[t[2]] = (time.monotonic(), t[6], t[3])
                     threading.Thread(target=self._run, args=(t,), daemon=True).start()
                     continue
                 if not self.heap and self.running == 0:

@@ -1,0 +1,16 @@
+# tb/timing/mutants_ispq.txt: MT2's mutants (make timing-mutants T=ispq; PLAN 0 rule 5), run by tools/gate/mutants.py; the
+# probe: tools/timing/timing_probe.sh ispq with the mutant's p2-offline (tb/timing/gate.txt's gated checks of group ispq,
+# the scenes they name, from the all and the cut streams). Each takes away one of MT2's mechanisms (docs/timing.md 13) or
+# moves a fitted size, and must fail the ispq checks. The folder is the whole tree (RTLV1: p2_core.sv is read from it
+# since MT2, tb/mk/core.mk), the files relative to it.
+#
+# Format: <id> | <file in rtl/v1> | <original fragment> | <mutated fragment> | <probe> [args] | <what it breaks>
+@dir rtl/v1 RTLV1
+@obj P2OFF_OBJDIR
+@probe ispq p2-offline-tprobe timing_probe ispq
+
+c5-first | mem/p2_mem.sv | c      = (k == 0) ? 0 : NC - k;      // C0, then C5 .. C1 | c      = NC - 1 - k; | ispq | the region array's reads behind the write-out (MT1's order C5 > .. > C0): at 0888 the sequencer gets an entry in two tiles' write-outs, the ISP leads by ~1.6 tiles, ~20 runs left instead of 436
+ev-isp-ctl-done | p2_core.sv | assign ev_isp = cut_ev && eqi.last; | logic mut_eoe_q;\n  always_ff @(posedge clk)\n    if (rst \|\| start \|\| ev_isp) mut_eoe_q <= 1'b0;\n    else if (cut_ev && eqi.last) mut_eoe_q <= 1'b1;\n  assign ev_isp = (mut_eoe_q \|\| (cut_ev && eqi.last)) && !ctl_busy; | ispq | MT1's ISP bit (the last eoe and ctl done): the last entry's empty punch-through phase between the last run and the bit; the punch-through pointer 173 by the ISP's bit against the console's 28 (and behind the row barrier the runs left 4 / 7 / 14 short at 32 / 16 / 8 pixels a run)
+runq-minus-16 | p2_core.sv | p2_runq #(.RUNQ_N(P2_RUNQ_N)) u_runq ( | p2_runq #(.RUNQ_N(P2_RUNQ_N - 16)) u_runq ( | ispq | a run queue 16 places shorter: about 12 runs fewer left when the ISP ends, every row
+pxq-credits-off | tsp/p2_pxq.sv |  && cred >= 9'(ilen); | ; | ispq | the pixel queue without its pixel credits (a run's place only): 48 runs queued at 32 pixels a run instead of 192 / 32 = 6, about 40 runs more left when the ISP ends at the background
+cut-run-plus1 | isp/p2_isp_cut.sv | logic   b_emit, b_eoe, b_take, null_take;\n  lanes_t len_mask;\n  always_comb begin\n    len_mask = '0;\n    for (int i = 0; i < P2_TILE; i++)\n      len_mask[i] = 5'(i) <= 5'(e - s);\n    b_emit = b_v && starts != '0; | logic   b_emit, b_eoe, b_take, null_take;\n  logic   mut_gap;\n  always_ff @(posedge clk) mut_gap <= !rst && b_take;\n  lanes_t len_mask;\n  always_comb begin\n    len_mask = '0;\n    for (int i = 0; i < P2_TILE; i++)\n      len_mask[i] = 5'(i) <= 5'(e - s);\n    b_emit = b_v && starts != '0 && !mut_gap; | ispq | one clock more a run in the cutter: the cut slope 2 clk a run, every placement's difference doubled

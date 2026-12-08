@@ -8,10 +8,14 @@
 //   64-bit view (c_w64 = 1): word A[22:3] of both halves, half 0 in the low 32 bits (`& (VRAM_MASK - 7)`); both halves in
 //                 one clock (texture reads, tim 1 [I])
 //
-// Arbitration [G: fixed priority, the console's SDRAM_ARB_CFG = 0x1f is GAP T14]: per half one grant a clock; the
-// highest-numbered client with a request for a free half wins (C5 > C4 > ... > C0); a 64-bit request is granted only
-// when both halves are free, before any lower client. A half is free when its request register is empty or is handed
-// to the VRAM port this clock. The request register is the only buffering on the way out ("p2_mem adds one clock").
+// Arbitration [G: fixed priority, the console's SDRAM_ARB_CFG = 0x1f is GAP T14]: per half one grant a clock, in the
+// order C0 > C5 > C4 > C3 > C2 > C1 (MT2: the region array's reads first, then the highest-numbered client); a 64-bit
+// request is granted only when both halves are free, before any lower client. C0 first (MT2, docs/timing.md 13
+// [M tim 3.5 ispq]): the ISP leads the TSP by 14.6 tiles of background at 0888 as at 565, so the sequencer's few reads
+// a tile (5 or 6 words) are not held behind a write-out that takes its half nearly every clock (0888: a word a clock
+// and a row change a line); with C5 first the ISP got one entry in two tiles' write-outs and led by 1.6 tiles. A half
+// is free when its request register is empty or is handed to the VRAM port this clock. The request register is the
+// only buffering on the way out ("p2_mem adds one clock").
 //
 // Responses: the VRAM answers each half in its own request order (any latency); every client gets its read data in
 // its own request order. A client's reads are counted from grant to the client's pop (c_rv && c_rrdy) and at most
@@ -82,9 +86,11 @@ module p2_mem
     taken = '0;
     grant = '0;
     ghalf = '0;
-    for (int c = NC - 1; c >= 0; c--) begin
+    for (int k = 0; k < NC; k++) begin
       logic [H-1:0] need;
       logic         credit;
+      int           c;
+      c      = (k == 0) ? 0 : NC - k;      // C0, then C5 .. C1
       need   = c_w64[c] ? 2'b11 : (c_addr[c][22] ? 2'b10 : 2'b01);
       credit = c_we[c] || outst[c] != RB'(RSP_N);
       if (c_v[c] && credit && (need & (hfree & ~taken)) == need) begin

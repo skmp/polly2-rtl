@@ -179,3 +179,89 @@ isp    | rabs    | tsp | behind 2 256 0 0
 isp    | rdiff   | tsp | mvn 0 1 1 0 - bgonly 0 0 0 0
 isp    | rdiff   | tsp | mvtri 0 1 0 0 - bgonly 0 0 0 0
 isp    | rabs    | isp | bgonly 0 0 0 0
+
+# ---- MT2 (make timing T=ispq; docs/timing.md 13; PLAN MT2): the cutter, the run queue, the ISP's lead.
+# The cutter (tim 3.4, REPORT "How fast the ISP's side cuts", the cut variant; MT0's slope and placements 0 - 5, now with 6
+# and 7, a line of 32 one-pixel runs over 4 / 8 lines, MT0's reported ones): one clock a run whatever its length
+ispq   | slope   | isp | 64 = cut 0 0 0 0 - cut 0 1 0 0 | 128 = cut 1 0 0 0 - cut 1 1 0 0 | 256 = cut 2 0 0 0 - cut 2 1 0 0 | 384 = cut 3 0 0 0 - cut 3 1 0 0
+ispq   | diff    | isp | cut 0 0 0 0 - cut 0 1 0 0
+ispq   | diff    | isp | cut 1 0 0 0 - cut 1 1 0 0
+ispq   | diff    | isp | cut 2 0 0 0 - cut 2 1 0 0
+ispq   | diff    | isp | cut 3 0 0 0 - cut 3 1 0 0
+ispq   | diff    | isp | cut 4 0 0 0 - cut 4 1 0 0
+ispq   | diff    | isp | cut 5 0 0 0 - cut 5 1 0 0
+ispq   | diff    | isp | cut 6 0 0 0 - cut 6 1 0 0
+ispq   | diff    | isp | cut 7 0 0 0 - cut 7 1 0 0
+# the fit (make timing-fit T=ispq, once; PLAN 0 rule 6): RUNQ_N and PXQ_PIX, then PXQ_RUNS, on the runs left when the ISP
+# ends (analyze.py table 27: (lead - the last write-out) / pace x runs a tile) at 32 / 16 / 8 pixels a run: the background
+# (ispq 0: 436), 2 columns of 16x32 (ispq 8: 443), 4 columns of 8x32 (ispq 4: 462; PXQ_RUNS binds there below 24 = 192 / 8).
+# The fitruns points are not gated (PLAN 0 rule 6; MT2 round 3 reverts round 2's gating of them). The fourth
+# point, 32 columns of 1x32 (ispq 5: 476, 1 pixel a run), is rfitruns: printed by the fit with the sum over all four, never
+# fitted on, reported in the stage gate: in the RTL its TSP is set up and run-start bound (pace 9008 against 7205 clk a tile:
+# the store, MT4, and run start, MT5), its runs left 366 whatever PXQ_RUNS (8 .. 128) and with it in the sum the fit runs
+# to the grid's edge (RUNQ_N 312) (docs/timing.md 13.3; spanahead checks it at MT5 / MT6)
+ispq   | fitruns | tsp | 32 1357   | ispq 0 32 0 0 | ispq 0 64 0 0
+ispq   | fitruns | tsp | 64 1357   | ispq 8 32 0 0 | ispq 8 64 0 0
+ispq   | fitruns | tsp | 128 1357  | ispq 4 32 0 0 | ispq 4 64 0 0
+ispq   | rfitruns | tsp | 1024 1357 | ispq 5 32 0 0 | ispq 5 64 0 0
+# gated: the ispq rows not used in the fit, each with its own pace (runs left within RUNS of gate_timing.py: the fit's own
+# worst residual; a tolerance in PLAN 1.5, decision D14, accepted by the owner 2026-12-08): the background at 565 (437, lead 15250), one sprite over the tile (435, 19916), 4 and 2 sprite rows
+# (434, 19874 / 19894)
+ispq   | runs    | tsp | 32 1045   | ispq 1 32 0 0 | ispq 1 64 0 0
+ispq   | runs    | tsp | 32 1357   | ispq 2 32 0 0 | ispq 2 64 0 0
+ispq   | runs    | tsp | 32 1357   | ispq 6 32 0 0 | ispq 6 64 0 0
+ispq   | runs    | tsp | 32 1357   | ispq 7 32 0 0 | ispq 7 64 0 0
+# the ISP's bit for each list pointer (tim 3.1, 3.1a; tables.txt 1; MT1 gated the TSP's bit): 27 / 29 / 28 / 27 / 28 in the
+# order OP, OM, TR, TM, PT. The ISP's bit is the last run accepted (ARCHITECTURE 3.4.8 [I]; MT2): with MT1's "and ctl done"
+# the punch-through pointer cost 173 (the empty punch-through phase after the opaque shade, docs/timing.md 13.2)
+ispq   | diff    | isp | lists 1 0 0 0 - lists 0 0 0 0
+ispq   | diff    | isp | lists 2 0 0 0 - lists 1 0 0 0
+ispq   | diff    | isp | lists 3 0 0 0 - lists 2 0 0 0
+ispq   | diff    | isp | lists 4 0 0 0 - lists 3 0 0 0
+ispq   | diff    | isp | lists 5 0 0 0 - lists 4 0 0 0
+# the ISP's bit of seen polygons in one tile against their twin behind the background (tim 3.5, tables.txt 10: the cutter
+# held by the full queue until the TSP drains it): gated where the runs are long, 1 quad 32x32 +30, 4 quads 8x32 +209
+# (single differences, within 5); reported where every run is one pixel, 32 quads 1x32 +5104, 1024 quads 1x1 +23753: the
+# bit is then the TSP's time for the last ~430 one-pixel runs of 32 / 1024 primitives taking turns, i.e. the TSP's per-run
+# and per-primitive costs there (the store, MT4 / T6; run start, MT5 / T7), not yet the console's (1024 quads 1x1: the
+# TSP's own difference 38339 against 38940); PLAN 0 rule 6, docs/timing.md 13.4
+ispq   | diff    | isp | tsp 0 2 0 0 - tspH 0 2 0 0
+ispq   | diff    | isp | tsp 0 12 0 0 - tspH 0 12 0 0
+ispq   | rdiff   | isp | tsp 0 4 0 0 - tspH 0 4 0 0
+ispq   | rdiff   | isp | tsp 0 5 0 0 - tspH 0 5 0 0
+ispq   | rdiff   | tsp | tsp 0 4 0 0 - tspH 0 4 0 0
+ispq   | rdiff   | tsp | tsp 0 5 0 0 - tspH 0 5 0 0
+# reported until a probe (PLAN MT2): the 32 rows of 32x1 a tile (lead 2882, pace 1736: T3); the cut overlap table (ISP's
+# bit, ALWAYS - NEVER: 128 / 256 more runs in the first tile, W never-passing 1x1 sprites in each of the 1 / 2 tiles after;
+# the cut tile last: cutn's fourth number 2; T4)
+ispq   | rruns   | tsp | 32 1357   | ispq 3 32 0 0 | ispq 3 64 0 0
+ispq   | rdiff   | isp | cutn 1 0 2 0 - cutn 1 0 2 1
+ispq   | rdiff   | isp | cutn 1 8 2 0 - cutn 1 8 2 1
+ispq   | rdiff   | isp | cutn 1 16 2 0 - cutn 1 16 2 1
+ispq   | rdiff   | isp | cutn 1 32 2 0 - cutn 1 32 2 1
+ispq   | rdiff   | isp | cutn 1 0 3 0 - cutn 1 0 3 1
+ispq   | rdiff   | isp | cutn 1 8 3 0 - cutn 1 8 3 1
+ispq   | rdiff   | isp | cutn 1 16 3 0 - cutn 1 16 3 1
+ispq   | rdiff   | isp | cutn 1 32 3 0 - cutn 1 32 3 1
+ispq   | rdiff   | isp | cutn 2 0 2 0 - cutn 2 0 2 1
+ispq   | rdiff   | isp | cutn 2 8 2 0 - cutn 2 8 2 1
+ispq   | rdiff   | isp | cutn 2 16 2 0 - cutn 2 16 2 1
+ispq   | rdiff   | isp | cutn 2 32 2 0 - cutn 2 32 2 1
+ispq   | rdiff   | isp | cutn 2 0 3 0 - cutn 2 0 3 1
+ispq   | rdiff   | isp | cutn 2 8 3 0 - cutn 2 8 3 1
+ispq   | rdiff   | isp | cutn 2 16 3 0 - cutn 2 16 3 1
+ispq   | rdiff   | isp | cutn 2 32 3 0 - cutn 2 32 3 1
+ispq   | rdiff   | isp | cutn 1 0 2 2 - cutn 1 0 2 3
+ispq   | rdiff   | isp | cutn 1 32 2 2 - cutn 1 32 2 3
+ispq   | rdiff   | isp | cutn 2 0 2 2 - cutn 2 0 2 3
+ispq   | rdiff   | isp | cutn 2 32 2 2 - cutn 2 32 2 3
+# reported (PLAN MT2 gates them; the RTL's TSP is not yet the console's there, docs/timing.md 13.4): the spanahead bursts,
+# analyze.py's table 24, runs hidden ahead of the shading (45 - 70 runs, 180 - 290 clk a tile): a 565 triangle a tile cut
+# into one-pixel runs from line 1 / 8 / 20 (spanpos), and with the lines before in runs of 32 / 16 / 8 (spanq). The RTL's
+# 64-tile textured scenes run at ~2 x the console's pace (texture fills and VRAM rows, MT6 / MT7) and its run start is MT5's
+ispq   | rhidden | tsp | spanpos 1 | 1 2 3 4 6 8
+ispq   | rhidden | tsp | spanpos 8 | 1 2 3 4 6 8
+ispq   | rhidden | tsp | spanpos 20 | 1 2 3 4 6 8
+ispq   | rhidden | tsp | spanq 1 | 4 6 8
+ispq   | rhidden | tsp | spanq 2 | 4 6 8
+ispq   | rhidden | tsp | spanq 4 | 4 6 8

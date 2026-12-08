@@ -42,6 +42,9 @@ def main():
         if m:
             p2.append(dict(isp=0, tsp=0, race=0, first=None, hung=True))
     ks = sorted(int(d[1:]) for d in os.listdir(cap) if re.fullmatch(r"r\d+", d))
+    # FRAMES_RENDERS=<R> (MT2, tools/gate/frames_run.sh): the first R renders only (a sampled gate's reduced item)
+    if os.environ.get("FRAMES_RENDERS"):
+        ks = [k for k in ks if k < int(os.environ["FRAMES_RENDERS"])]
     fail = status not in (0, 2)
     if fail:
         print(f"frames_cmp: {name} {cfg}: p2-offline exit {status}")

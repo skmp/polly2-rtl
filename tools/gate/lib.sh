@@ -2,7 +2,7 @@
 # tools/gate/lib.sh: what every gate script shares (PLAN 0 rules 2 and 8, conventions.md 2 and 7.8). Source it:
 #
 #   . "$(dirname "$0")/lib.sh"
-#   gate_begin <gate>                 build/gate/<gate>/ (cleared, but for its cost file cost.txt); the revision header
+#   gate_begin <gate>                 build/gate/<gate>/ (cleared, but for its cost file cost.txt and its history cost.txt.hist); the revision header
 #   gate_step <name> <command ...>    runs the command, its output in build/gate/<gate>/<name>.log; prints and records
 #                                     "<name>: PASS (<s> s)" or "<name>: FAIL (<s> s)" with the log's last lines
 #   gate_queue <name> <items> [pq options]   the work items of the file <items> (tools/gate/pq.py's format) on one
@@ -78,12 +78,15 @@ rev_header() {
 gate_begin() {
   GATE=$1
   GATE_DIR="$P2_ROOT/build/gate/$GATE"
-  # the cost file survives (the queues' order: the last run's seconds per item)
+  # the cost file survives (the queues' order: the last run's seconds per item), and its history (MT2: cost.txt.hist,
+  # the sampled gates' per-item measurements of every run, tools/gate/sample_items.py)
   local keep="$P2_ROOT/build/gate/.cost-$GATE.txt"
-  rm -f "$keep"
+  rm -f "$keep" "$keep.hist"
   [ -f "$GATE_DIR/cost.txt" ] && mv "$GATE_DIR/cost.txt" "$keep"
+  [ -f "$GATE_DIR/cost.txt.hist" ] && mv "$GATE_DIR/cost.txt.hist" "$keep.hist"
   rm -rf "$GATE_DIR" && mkdir -p "$GATE_DIR"
   [ -f "$keep" ] && mv "$keep" "$GATE_DIR/cost.txt"
+  [ -f "$keep.hist" ] && mv "$keep.hist" "$GATE_DIR/cost.txt.hist"
   J=${J:-$P2_J}
   GATE_SLOW="" GATE_SLOW_S=0
   cpu_now

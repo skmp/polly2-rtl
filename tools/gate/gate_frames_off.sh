@@ -194,6 +194,7 @@ if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
   mv "$items" "$GATE_DIR/items_all.txt"
   gate_step sample python3 tools/gate/sample_items.py --seed "$SAMPLE" --gate frames-full --budget "$BUDGET" \
     --jobs "$J" --cost "$GATE_DIR/cost.txt" --always tools/gate/always_run.txt --whole lint-core,dual --every frames-base \
+    --reduce frames-base:frames --also "$P2_ROOT/build/gate/frames/cost.txt" \
     "$GATE_DIR/items_all.txt" "$items"
   while IFS= read -r l; do note "$l"; done < <(grep '^sample: ' "$GATE_DIR/sample.log")
   cp "$GATE_DIR/cost.txt" "$GATE_DIR/cost_before.txt" 2>/dev/null || : > "$GATE_DIR/cost_before.txt"

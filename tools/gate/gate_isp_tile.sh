@@ -157,7 +157,7 @@ if [ "$mode" != --mutants ]; then
     sscale=(); for x in ${SAMPLE_EST_SCALE:-phase-halt:0.25 free-running:1.0}; do sscale+=(--scale "$x"); done
     gate_step sample python3 tools/gate/sample_items.py --seed "$SAMPLE" --gate isp-tile-full \
       --budget "${SAMPLE_BUDGET:-4000}" --jobs "$J" --cost "$GATE_DIR/cost.txt" --always tools/gate/always_run.txt \
-      --whole lint-isp-tile --every phase-halt ${SAMPLE_PH_RENDERS:+--prefix "phase-halt:$SAMPLE_PH_RENDERS"} \
+      --whole lint-isp-tile --every phase-halt --reduce phase-halt:tb ${SAMPLE_PH_RENDERS:+--prefix "phase-halt:$SAMPLE_PH_RENDERS"} \
       "${sscale[@]}" "$GATE_DIR/items_all.txt" "$items"
     while IFS= read -r l; do note "$l"; done < <(grep '^sample: ' "$GATE_DIR/sample.log")
     cp "$GATE_DIR/cost.txt" "$GATE_DIR/cost_before.txt" 2>/dev/null || : > "$GATE_DIR/cost_before.txt"

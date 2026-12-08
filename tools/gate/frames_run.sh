@@ -15,7 +15,9 @@
 # The stream goes to p2-offline unchanged but for its saves: the one before each render is dropped, the one after it
 # writes into the run folder; the readbacks' files go there too. Then tools/gate/frames_cmp.py compares every word of
 # video memory after every render (its last line "frames_cmp: PASS" / "FAIL"). FRAMES_TIMEOUT: seconds p2-offline may take
-# on the case (7200).
+# on the case (7200). FRAMES_RENDERS=<R> (MT2: a sampled gate's reduced item, tools/gate/sample_items.py --reduce): only the
+# case's first R renders (r0 .. r<R-1>): a scenegen case's later renders are not loaded, a stream is cut after render
+# R-1's save (what the renders before R see is the full run's), and frames_cmp.py compares those renders only.
 set -u
 cap=$(cd "$1" && pwd); cfg=$2; run=$3
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -35,6 +37,7 @@ esac
 if [ "${name#gen_}" != "$name" ]; then
   for d in $(ls -d "$cap"/r* | sort -V); do
     k=${d##*/r}
+    [ -n "${FRAMES_RENDERS:-}" ] && [ "$k" -ge "$FRAMES_RENDERS" ] && continue
     [ -e "$d/skipped" ] && continue
     zcat "$d/vram.bin.gz" > "$run/work/r$k.bin"
     printf 'regs %s/pvr_regs.bin\nvram %s/work/r%s.bin\necho P2CAP pre %s\nrender\nsave %s/r%s\necho P2CAP post %s\n' \
@@ -50,6 +53,13 @@ else
       if (k ~ /^[0-9]+$/) next
       if (k ~ /^[0-9]+\/post$/) { sub(/\/post$/, "", k); print "save " run "/r" k; next } }
     { print lit($0, cap "/work", run "/work") }' "$cap/stream.txt" > "$run/stream.txt"
+  if [ -n "${FRAMES_RENDERS:-}" ]; then
+    # the stream up to the last save of a render below R (the commands after it belong to the later renders)
+    last=$(awk -v run="$run" -v R="$FRAMES_RENDERS" '$1 == "save" && index($2, run "/r") == 1 {
+      k = substr($2, length(run) + 3); if (k ~ /^[0-9]+$/ && k + 0 < R) n = NR } END { print n + 0 }' "$run/stream.txt")
+    [ "$last" -gt 0 ] || { echo "frames_run: $name: no save of a render below $FRAMES_RENDERS"; echo "frames_cmp: FAIL"; exit 1; }
+    head -n "$last" "$run/stream.txt" > "$run/stream.cut" && mv "$run/stream.cut" "$run/stream.txt"
+  fi
 fi
 mkdir -p $(awk '$1 == "save" { print $2 }' "$run/stream.txt")
 t0=$SECONDS
