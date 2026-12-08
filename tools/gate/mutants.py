@@ -18,7 +18,9 @@ per-tile barrier); it counts when it passes ("passes, as it must").
 The control (the folder unchanged) builds and runs every probe the selected mutants use; each must pass. A mutant copies
 the folder into build/mut/<unit>/<id>/src and replaces its original fragment, which must occur exactly once in the file
 (so a mutant can never silently be the original); it builds the probe's target into build/mut/<unit>/<id>/obj and runs
-the probe, and it is caught when the probe exits non-zero. A mutant that does not build is an error, not a catch.
+the probe, and it is caught when the probe exits non-zero. A mutant that does not build is an error, not a catch. A
+mutant of the whole tree (@dir rtl/v1 RTLV1) whose file a makefile names by its literal rtl/v1 path (the packages,
+p2_hw_check.sv, ...) is refused: it would build unchanged (MT2 round 3; conventions 7.7).
 --probes keeps the mutants whose probe is one of those named. Prints one line per mutant, then
 "<unit>-mutants: <k> of <n> caught" and "<unit>-mutants: PASS" / "FAIL"; exits 1 if the control fails or any mutant
 survives or does not build. <unit>: the mutants file's folder name.
@@ -39,6 +41,7 @@ ones, elapsed, ETA and the mutants caught so far.
 """
 import argparse
 import os
+import re
 import shutil
 import sys
 import threading
@@ -108,7 +111,32 @@ def parse(path):
     for m in cfg["mutants"]:
         if m["probe"] not in cfg["probes"]:
             sys.exit(f"{path}:{m['line']}: unknown probe {m['probe']}")
+    # MT2 round 3 (the verifier's own mutants): the core build reads the packages, p2_hw_check.sv and a few more from rtl/v1
+    # itself (tb/mk/core.mk P2_PKG_SRC, P2_CORE_SRC; tsp_setup.mk TSP_PKG; ...), never from $(RTLV1); a mutant of the whole tree that edits one would build
+    # unchanged and only show as SURVIVED. Such a mutant is an error here (edit the value where the build reads it, or give
+    # the package its own @dir variable, as ZW_DIR does)
+    if cfg["dir"][1] == "RTLV1":
+        fixed = fixed_core_srcs()
+        for m in cfg["mutants"]:
+            f = os.path.normpath(os.path.join(cfg["dir"][0], m["file"]))
+            if f in fixed:
+                sys.exit(f"{path}:{m['line']}: mutant {m['id']} edits {f}, which the build reads from rtl/v1 itself "
+                         f"(tb/mk: a literal rtl/v1 path), not from $(RTLV1): the mutant would build unchanged")
     return cfg
+
+
+def fixed_core_srcs():
+    """the RTL files tb/mk/*.mk name literally (rtl/v1/..., not through a make variable: core.mk's P2_PKG_SRC and
+    P2_CORE_SRC, tsp_setup.mk's TSP_PKG, the entry queue, ...), comments and gen.mk's in-place generators left out"""
+    out = set()
+    d = os.path.join(ROOT, "tb", "mk")
+    for fn in sorted(os.listdir(d)):
+        if not fn.endswith(".mk") or fn == "gen.mk":
+            continue
+        for line in open(os.path.join(d, fn)):
+            for t in re.findall(r"(?<![\w$(/])rtl/v1/[\w/.]+\.sv\b", line.split("#", 1)[0]):
+                out.add(os.path.normpath(t))
+    return out
 
 
 def case_count(path):

@@ -218,6 +218,10 @@ tile buffers, `sel` and offsKept carry over; there is no other per-render reset.
 gated by the record's `last`; `ev_tsp` and `ev_vid` are p2_tbuf_ctl's (§3.9 As built (M12)): `ev_vid` at the write-out
 reader's last pixel of the last entry's tile when it is written out, else with `ev_tsp`. `soft_rst` is decoded (SOFTRESET
 bit 1) and wired to nothing yet: which state it clears is GAP F11, and p2-offline, like refsw3-offline, never sends it.
+**MT2** (docs/timing.md 13.2): `ev_isp` is again the last entry's eoe accept alone (MT1 had added "and p2_isp_ctl done",
+which put the last entry's empty punch-through phase between the last run and the bit: the punch-through pointer cost
+173 clk by the ISP's bit against the console's 28); `ev_tsp` and `ev_vid` are held while p2_isp_ctl is busy, so the
+render still ends only once ctl has finished its last entry (the next STARTRENDER never finds it busy).
 
 ### 1.4 State that persists across renders
 
@@ -448,7 +452,8 @@ port in p2-offline.
 
 **Arbitration.**
 - One grant per half per clock. A 64-bit request is granted only when both halves are free.
-- Fixed priority [G]: C5 > C4 > C3 > C2 > C1 > C0. The console's policy (SDRAM_ARB_CFG = 0x1f) is GAP T14.
+- Fixed priority [G]: C5 > C4 > C3 > C2 > C1 > C0. The console's policy (SDRAM_ARB_CFG = 0x1f) is GAP T14. (MT2: C0
+  first, As built (MT2) below.)
 - No buffering beyond one request register per half [G].
 
 **Cycle.** `p2_mem` adds one clock (the request register). Everything else about VRAM timing is the testbench
@@ -477,6 +482,12 @@ Where it differs from the text above:
 that render to texture (the 64-bit order, `dst & VRAM_MASK`) and pvr_map32 writes both arrive as physical words
 (§3.10 As built (M12)). C5 has the highest priority, as above. The hazard detector is the VRAM model's (§3.2.1), read by
 p2-offline after each render (tb/frame/p2_rendercore.cpp).
+
+**As built (MT2, docs/timing.md 13.2).** The order is **C0 > C5 > C4 > C3 > C2 > C1**: the region array's reads first
+[G T14; M tim 3.5 ispq: the ISP leads the TSP by 14.6 tiles of background at 0888 as at 565]. With C5 first the 0888
+write-out (a word a clock and a 10-clock row change a line, nearly every clock of its half) held the sequencer's 5 or 6
+words a tile: one entry in two tiles' write-outs, the ISP 1.6 tiles ahead, 21 runs left against 436 (the mutant
+`c5-first`, tb/timing/mutants_ispq.txt). The other clients keep their order (nothing measured moves them).
 
 #### 3.2.1 The VRAM model (`tb/common/vram_model.h`; testbench, not RTL)
 
@@ -1351,6 +1362,16 @@ port whose data register is the queue's output, read show-ahead by p2_sort: an M
 written at clock t is read at t + 1 and is at the output at t + 2; `RUNQ_N` counts every place, the output register's
 too. `occ` (the places taken) is a statistics port for MT2's fit.
 
+**As built (MT2, docs/timing.md 13.3).** `RUNQ_N` is p2_pkg's `P2_RUNQ_N`, **305**, fitted once with `PXQ_PIX` (**192**,
+§3.7.6) on the runs left at 32 / 16 / 8 pixels a run (ispq 0, 8, 4: 434.1 / 438.4 / 462.0 against 436.4 / 442.6 / 462.2;
+`make timing-fit T=ispq`); `SRQ_N` 32 and the window's 96 as built. The formula above is the design's reading; the gate
+compares analyze.py's arithmetic on the clocks (lead, pace, the last write-out) on both sides, and at the background the
+RTL holds 441 runs at the ISP's end (304 / 97 / 34 / 6: run queue, sorter, SRQ and setup, pixel queue). The 1-pixel point
+(476) is not used: the RTL's TSP is set-up bound there (the store's 16 entries, MT4), the pixel queue after run start is
+empty; `PXQ_RUNS` is fitted after them (MT2 round 2) but the points pin only >= 24 (192 / 8), 48 kept on the tie. The
+rows not used in the fit (565 background, one sprite, 4 and 2 sprite rows) and the fit's own three points are gated within
+5 runs (`make timing T=ispq`).
+
 ### 3.6 `p2_sort`: the span sorter
 
 **Function.** Owns tsp §3.2 and isp §12.2 (tile.cpp `SpanSort`).
@@ -1701,14 +1722,15 @@ FloorUnits. For each run at the SRQ head, and each plane of each referenced entr
 and `len` pixel credits are free; P0 returns the credits as it issues pixels.
 
 **Cycle.** [M tim §3.8 spanahead] A burst of run starts is hidden: ~45-70 runs, 180-290 clk. With the §3.5 fit:
-`PXQ_PIX = 256`, `PXQ_RUNS = 48` [I, MT2].
+`PXQ_PIX = 256`, `PXQ_RUNS = 48` [I, MT2]. (As built MT2: `PXQ_PIX` 192, fitted; `PXQ_RUNS` 48, fitted to a tie over 24 .. 128 (round 2), §3.5 As built (MT2).)
 - Its position relative to texturing is GAP T7: the "after texturing" reading was withdrawn.
 
 **As built (M10, `rtl/v1/tsp/p2_pxq.sv`).** One RAM of `P2_PXQ_RUNS` descriptors and a show-ahead head register (the
 two together hold `P2_PXQ_RUNS` 48 runs), a credit counter of `P2_PXQ_PIX` 256 pixels: a run goes in when a run's place
 and its `len` credits are free (a null item takes no credit), P0 returns one credit at each pixel's last point. The
 credits are a timing mechanism only: the mutant without them passes the value comparison, as it must (`tsp-run-mutants`
-credits-off). In M10's testbench the queue reaches 48 runs and its 256 pixels (the console sets, P3's output held a
+credits-off). MT2: `P2_PXQ_PIX` **192**, fitted once with `RUNQ_N` (§3.5 As built (MT2), docs/timing.md 13.3); the timing
+mutant without the credits fails `make timing T=ispq` (48 runs queued at the background instead of 6). In M10's testbench the queue reaches 48 runs and its 256 pixels (the console sets, P3's output held a
 third of the clocks).
 
 One pixel (or, with SupSample, one point) a clock through fixed stages, with one global stall. The stages and the
@@ -2145,6 +2167,17 @@ agents/dc_powervr/NOTES.md):
 | `p2_isp_olw`'s block read (`OLW_BURST`), `p2_isp_setup`'s input port (corner loads), `p2_isp_raster`'s `MV_GAP`, `p2_isp_ctl`'s list-head scans | none of their own (logic: near 15 / 11 / 1's spine / control) | logic only | the die says nothing |
 | the `+isptrace` tap (`p2_core`, `` `ifndef SYNTHESIS ``) | - | simulation only | - |
 
+**MT2** (PLAN MT2) changes one RAM's depth and a counter's limit and no grouping or module boundary; the die check (PLAN 0
+rule 9, agents/dc_powervr/NOTES.md):
+
+| unit (MT2) | die block | agrees | departs, or the die says nothing |
+|---|---|---|---|
+| `p2_runq`: `RUNQ_N` 300 -> 305 places (124 bits each: 37.8 Kbit, one RAM) | 7 span sorter queue (low): two long SRAMs, ~60 Kbit each (estimated) | still one long RAM below one of 7's macros (M8's row); a depth of 305 is no RAM size of its own (a 512-deep macro with a count limit) | the die gives no depth; the fit on the console's ispq numbers decides (rule 9) |
+| `p2_pxq`'s credit limit, `PXQ_PIX` 256 -> 192 (a counter; the RAM of 48 descriptors unchanged) | 9 TSP pixel datapath (low) | no RAM changes | the die says nothing |
+| `p2_mem`'s order (C0 first) | 15 texture memory arbiter / VRAM interface (low) | logic only, in the one arbiter | the die says nothing (SDRAM_ARB_CFG, T14) |
+| `ev_tsp` / `ev_vid` held while ctl is busy (`p2_core`) | none (logic) | - | the die says nothing |
+| the timing tap's at-ISP snapshot (`` `ifndef SYNTHESIS ``) | - | simulation only | - |
+
 ## 4. Ordering and hazards: the observable orders and the mechanism that keeps each
 
 | observable order (spec) | mechanism |
@@ -2172,7 +2205,7 @@ agents/dc_powervr/NOTES.md):
 | 2-triangle volume 65 (3.2) | 32 rows each (no row range), summary folded; **MT1**: `MV_GAP` clocks after a closing triangle's last row (fitted 1) | isp_raster | `MV_GAP` | T2 |
 | list pointer present 20-31 (3.1) | olw's first read through mem + VRAM latency; **MT1**: the translucent, translucent modifier and punch-through heads scanned before SHADE(OPAQUE), serially (tim 3.1a), a list scanned empty not read again, SHADE(OPAQUE) the entry's last when no later list holds a primitive (3.4.1 As built (MT1)) | olw, isp_ctl, VRAM model | `VR_LAT` | T1 |
 | cut 1 clk a run (3.4) | priority encoder, 1 run/clk | isp_cut | — | — |
-| ISP bit 14.6 tiles early; 436 / 443 / 462 / 476 runs left (3.5) | cut blocked by full queues; `ev_isp` at the last accept; §3.5 formula | runq, sort, SRQ, pxq | `RUNQ_N`, `PXQ_PIX`, `PXQ_RUNS` (fitted, MT2) | T3 |
+| ISP bit 14.6 tiles early; 436 / 443 / 462 / 476 runs left (3.5) | cut blocked by full queues; `ev_isp` at the last accept; §3.5 formula; MT2: the region array's reads before the write-out (§3.2 As built (MT2)) | runq, sort, SRQ, pxq, mem | `RUNQ_N` 305, `PXQ_PIX` 192 (fitted, MT2); `PXQ_RUNS` 48 (fitted MT2 round 2 to a tie over 24 .. 128: only >= 24 pinned) | T3 |
 | order: window 96, drains, passes / tiles apart (3.6) | sorter with the epoch key | sort | — (96 [M]) | T5 |
 | early drains, sort-off order (3.6) | GAP | sort, store | emit rule, rates | T5 |
 | TSP setup 39 / 48 / 64 / 49, +5 DCalcCtrl (3.7; the 49 is the bump map's measured figure, which runs the textured class's program: §3.7.3 compares 48) | generated programs on the shared ALU | tsp_setup, tsp_alu | `ALU_NM`, `ALU_NA`, `L_*` | T6, T7 |
@@ -2208,7 +2241,7 @@ agents/dc_powervr/NOTES.md):
 | row barrier form (cut vs next writes) | per row | [G] | T4 |
 | sweep costs (CLEAR, PEEL, PT_*) | 32 clk each (as built M7: 33, a read stage and a write stage) | [G] | T13 |
 | `PCACHE_N`; replay cost; what pcache stores; TR_MOD re-walked; PT replay (vs vertices, vs re-walk) | 256; max(1, rows); descriptors; yes; replay (as built M7: a PT chunk past 256 walks its later passes, ptc full-walk mode) | [I] TR, [G] PT | T13 |
-| `RUNQ_N` | 300 | [M] ispq, fitted | MT2 (fit) |
+| `RUNQ_N` | 300; **305** (MT2: fitted once with `PXQ_PIX` on ispq 0 / 8 / 4, docs/timing.md 13.3) | [M] ispq, fitted | MT2 (fit) |
 | flags instead of marker items | flags | [I] ispq fit (§3.5) | T3 |
 | `ENT_N` (`p2_entq`) | 32 | [G] | T3 |
 | sorter emit / fill per clock; emit condition | 1 / 1; full or oldest epoch closed | [G] | T5 |
@@ -2216,7 +2249,8 @@ agents/dc_powervr/NOTES.md):
 | `STORE_N`, replacement, pin extent, `STORE_KEEP` across entries | 16, FIFO, to P10, kept | [M] / [G] | T6 |
 | `ALU_NM`, `ALU_NA`, `L_*` (TSP), arbitration | 4, 4, 1 / 2 / 2 (M9: lengths UNTEX 20, TEX 26, TEX_O 39, +5 for K, +1 for DCalcCtrl 1; none of the sweep reaches 39 / 48 / 64), run start first (a held step) | [I] / [G] | T7, MT4 |
 | `JOB_N` (store to pfetch), `PF_OUT`, `PF_AHEAD` (TSP fetch) | 2, 8, 2 (M9) | [G] | T6 |
-| `PXQ_PIX`, `PXQ_RUNS`, position | 256, 48, before texturing (as built M10: `P2_PXQ_PIX`, `P2_PXQ_RUNS` in p2_tsp_pkg) | [M] ispq + spanahead, fitted | MT2 (fit), T7 |
+| `PXQ_PIX`, `PXQ_RUNS`, position | 256, 48, before texturing (as built M10: `P2_PXQ_PIX`, `P2_PXQ_RUNS` in p2_tsp_pkg); MT2: `PXQ_PIX` **192** (fitted), `PXQ_RUNS` 48 (fitted MT2 round 2: >= 24 pinned, 48 kept on the tie; its 1-pixel point is TSP-bound in the RTL, docs/timing.md 13.3) | [M] ispq + spanahead, fitted | MT2 (fit), T7; spanahead at MT5 / MT6 |
+| VRAM arbitration order (MT2) | C0 > C5 > C4 > C3 > C2 > C1 (C5 first before MT2) | [G]; [M] ispq (the 0888 lead equal to the 565 one) | T14 |
 | `D_PP`: the pass drain | 11 (the P0-P10 depth; as built M10: the drain ended at P3's exit, 3 stages; M11: at P10's exit, 11 stages, and none after a TR_PRESORT pass, §3.7.7 As built (M11)) | [M] B = 1035 | MT6 (fit) |
 | run start's coefficient cache and reload | as built M10: one entry a volume, keyed (tag, volume, tile); rows of four planes; the reload not overlapped with the products (4.00 / 5.00 / 7.00 within, 8.1 / 9.1 / 12.1 across, against 3.9 / 4.2 / 6.3 and ~4.7 / 6 / 8) | [I] / [G] | T7, MT5 |
 | SupSample points per clock | 1 | [G] | T16 |

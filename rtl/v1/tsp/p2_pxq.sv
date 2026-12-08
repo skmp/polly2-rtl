@@ -4,7 +4,8 @@
 // Run start pushes a run when both a run entry (P2_PXQ_RUNS) and the run's len pixel credits (P2_PXQ_PIX) are free; a
 // null item takes an entry and no credit. P0 returns the credits as it issues pixels (one a pixel, at its last point),
 // and frees the entry when it takes the run. [M tim 3.8 spanahead: a burst of run starts is hidden, ~45-70 runs,
-// 180-290 clk; ARCHITECTURE 6: PXQ_PIX 256, PXQ_RUNS 48, fitted in MT2 (I); its place before texturing is GAP T7.]
+// 180-290 clk; ARCHITECTURE 6: PXQ_PIX 192 (fitted once in MT2 on the ispq points), PXQ_RUNS 48 [I]; its place before
+// texturing is GAP T7.]
 // The entries are one RAM (P2_PXQ_RUNS words of the descriptor, written at the tail, read at the head; the head word
 // is presented from a register: a show-ahead FIFO) [die: region 9's small macros, ARCHITECTURE 3.12].
 module p2_pxq

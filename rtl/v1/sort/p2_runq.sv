@@ -7,8 +7,9 @@
 // then, and at the output at t + 2. RUNQ_N counts every place, the output register's too.
 //
 // Cycle: [M tim 3.5 ispq] when the ISP ends, ~430-480 runs are left to shade whatever their length; RUNQ_N is one term
-// of ARCHITECTURE 3.5's runs_left(L) = RUNQ_N + 96 + SRQ_N + min(PXQ_RUNS, PXQ_PIX / L) + 1 and is fitted once in MT2
-// (300 until then [G]). Pass and entry boundaries take no place (flags on the items, ARCHITECTURE 2.3).
+// of ARCHITECTURE 3.5's runs_left(L) = RUNQ_N + 96 + SRQ_N + min(PXQ_RUNS, PXQ_PIX / L) + 1; p2_core gives it P2_RUNQ_N,
+// fitted once in MT2 (305; 300 [G] before; docs/timing.md 13.3). Pass and entry boundaries take no place (flags on the
+// items, ARCHITECTURE 2.3).
 module p2_runq
   import p2_pkg::*;
 #(

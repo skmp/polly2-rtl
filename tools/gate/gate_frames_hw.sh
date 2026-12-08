@@ -23,18 +23,18 @@
 #                         set with a reader, every <scene>.hw.png, every vram_out_<scene>.bin, every zdump; the
 #                         configurations of FRAMES_HW_FULL_CFGS ("base vary"). With SAMPLE=<seed> (PLAN 0 rule 10) a seeded
 #                         sample (tools/gate/sample_items.py): every input family once (MT1: --unit family) in the base
-#                         configuration where the budget
-#                         allows (--every: the base items predicted to fit, the rest and the vary items drawn at random
-#                         while the queue's predicted end stays within SAMPLE_BUDGET, 4000 s; the inputs whose base item
-#                         alone is predicted over FRAMES_HW_MAX_ITEM (SAMPLE_BUDGET) are listed and never drawn), the
-#                         always-run items (tools/gate/always_run.txt); the seed and the coverage in the summary. Without
+#                         configuration (--every), a test too heavy for the budget cut at a check point (MT2 round 2:
+#                         --reduce test-*:hw, frames_hw_run.sh FRAMES_HW_CUT), every configuration touched, the rest
+#                         drawn at random while the queue's predicted end stays within SAMPLE_BUDGET, 4000 s, the
+#                         always-run items (tools/gate/always_run.txt); the seed, what the sample leaves out and the
+#                         coverage in the summary. Without
 #                         SAMPLE the exhaustive run (once, after the last milestone). Under /tmp/polly2-rtl-gate.lock.
 #
 # Ends with "<gate>: PASS" or "<gate>: FAIL"; build/gate/<gate>/summary.txt with the revision header, each step's line,
 # per kind and configuration the items, the regions / sets / frames / depths, the refsw3-known regions, the VRAM-race
 # class (reported, never a pass or a fail), the clocks (reported, not gated) and the time line (lib.sh). Environment:
 # FRAMES_HW_J (the queue's slots, P2_J), FRAMES_HW_CFGS ("base vary"), FRAMES_HW_TIMEOUT (seconds an item's p2-offline
-# may take, 86400), FRAMES_HW_MAX_ITEM, SAMPLE, SAMPLE_BUDGET.
+# may take, 86400), SAMPLE, SAMPLE_BUDGET.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 mode=${1:---subset}
@@ -148,31 +148,15 @@ done
 qopt=()
 if [ "$mode" = --full ] && [ -n "$SAMPLE" ]; then
   mv "$items" "$GATE_DIR/items_all.txt"
-  # every input once in base where the budget allows: the base items predicted over FRAMES_HW_MAX_ITEM seconds (the
-  # readback searches: thousands of renders) are left to the exhaustive run, listed below
-  maxi=${FRAMES_HW_MAX_ITEM:-$BUDGET}
-  python3 - "$GATE_DIR/items_all.txt" "$GATE_DIR/cost.txt" "$maxi" "$GATE_DIR/items_cut.txt" "$GATE_DIR/too_long.txt" <<'PY'
-import sys
-sys.path.insert(0, "tools/gate")
-import pqlib
-items_in, cost_f, maxi, out, too = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4], sys.argv[5]
-cost = pqlib.read_cost(cost_f)
-with open(items_in) as f, open(out, "w") as o, open(too, "w") as t:
-    for line in f:
-        g, iid, est = line.split("\t")[:3]
-        p = float(cost.get((g, iid), est))
-        (t if p > maxi else o).write(line if p <= maxi else f"{g}\t{iid}\t{p:.0f}\n")
-PY
-  ntoo=$(wc -l < "$GATE_DIR/too_long.txt")
-  # every one named (the whole list, sorted by kind and name; M13's verifier: a 1,500-character cut hid 53)
-  if [ "$ntoo" -gt 0 ]; then
-    note "sample: $ntoo items predicted over ${maxi} s alone, left to the exhaustive run ($(cut -f1 "$GATE_DIR/too_long.txt" | sort | uniq -c | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }')):"
-    while IFS= read -r l; do note "  $l"; done < <(sort -k1,1 -k2,2 "$GATE_DIR/too_long.txt" |
-      awk -F'\t' '{ g[$1] = g[$1] (g[$1] == "" ? "" : ", ") $2 " (" $3 " s)" } END { for (k in g) print k ": " g[k] }' | sort)
-  fi
+  # MT2 round 2 (the verifier: the pre-filter's raw last cost put the always-run test-vary depthgaps_zadd, 4,518 s, on its
+  # too-long list and the sample step failed on every seed): no pre-filter; sample_items.py's per-group model predicts
+  # every item, a test item too heavy for the budget is cut at a check point (--reduce <group>:hw: frames_hw_run.sh
+  # FRAMES_HW_CUT, the pages and readbacks before the cut exactly the full run's), an item predicted over 0.8 x the budget
+  # is never drawn at random, and the "sample: left out" lines name what the sample leaves to the exhaustive run
   gate_step sample python3 tools/gate/sample_items.py --seed "$SAMPLE" --gate frames-hw-full --budget "$BUDGET" \
     --jobs "$J" --cost "$GATE_DIR/cost.txt" --always tools/gate/always_run.txt --every test-base,set-base,png-base,vout-base,z-base \
-    "$GATE_DIR/items_cut.txt" "$items"
+    --reduce test-base:hw --reduce test-vary:hw --also "$P2_ROOT/build/gate/frames-hw/cost.txt" \
+    "$GATE_DIR/items_all.txt" "$items"
   while IFS= read -r l; do note "$l"; done < <(grep '^sample: ' "$GATE_DIR/sample.log")
   cp "$GATE_DIR/cost.txt" "$GATE_DIR/cost_before.txt" 2>/dev/null || : > "$GATE_DIR/cost_before.txt"
   qopt=(--optional "$items.optional" --deadline "$BUDGET")

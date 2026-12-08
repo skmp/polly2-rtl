@@ -32,6 +32,8 @@ RE_F_RACE = re.compile(r"^frames_cmp: (\S+) (\S+): r(\d+): VRAM-race \(.*\): (\d
 RE_F_RAN = re.compile(r"^frames_cmp: (\S+) (\S+): (\d+) renders, ")
 RE_H_RACE = re.compile(r"^frames_hw: (\S+) (\S+): VRAM-race renders (.*)$")
 RE_H_RAN = re.compile(r"^frames_hw: (\S+) (\S+): .*; \d+ checks, \d+ failures$")
+RE_H_CUT = re.compile(r"^frames_hw: (\S+) (\S+): reduced: ")
+CUT = set()     # MT2 round 2: the frames-hw items that ran reduced (a stream cut: frames_hw_run.sh FRAMES_HW_CUT)
 RE_H_CLS = re.compile(r"^frames_hw: (\S+) (\S+): (?:VRAM-race page \d+ .*?: )?(\d+) .*\(their own class\)$")
 
 
@@ -53,6 +55,9 @@ def observe(gate, logs):
                 if m:
                     seen[(m[1], m[2], f"r{m[3]}")] = "equal" if m[4] == "0" else m[4]
             else:
+                m = RE_H_CUT.match(l)
+                if m:
+                    CUT.add((m[1], m[2]))
                 m = RE_H_RAN.match(l)
                 if m and "VRAM-race renders" not in l:
                     ran.add((m[1], m[2]))
@@ -105,10 +110,18 @@ def main():
     a = ap.parse_args()
     ran, seen, nr = observe(a.gate, a.logs)
     listed, other = read_list(a.gate)
+    # a reduced frames-hw item whose whole run has listed race renders is not checked (its count is the whole item's;
+    # the cut may end before them): reported. One with none listed is checked: a race render there enters the list
+    skipped = sorted(k for k in CUT if any((k[0], k[1]) == (x[0], x[1]) for x in listed))
+    for k in skipped:
+        ran.discard(k)
+        for x in [x for x in seen if (x[0], x[1]) == k]:
+            del seen[x]
+        print(f"races-expected: {a.gate}: {k[0]} {k[1]} ran reduced (a cut stream) and has listed race renders: not checked")
     if a.write:
         keep = {k: v for k, v in listed.items()
                 if (k[0], k[1]) not in ran or ((k[0], k[1]) in nr and int(k[2].split(",")[0][1:]) >= nr[(k[0], k[1])])}
-        keep.update(seen)
+        keep.update({k: v for k, v in seen.items() if (k[0], k[1]) not in CUT})   # never from a reduced item
         head = [l for l in other if l.startswith("#")]
         rest = [l for l in other if not l.startswith("#") and l.strip()]
         if not head:

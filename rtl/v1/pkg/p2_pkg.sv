@@ -141,6 +141,10 @@ package p2_pkg;
     logic [15:0]               idx;           // entry number in the render (debug, log)
   } p2_entry_t;
 
+  // the run queue's places (ARCHITECTURE 3.5: p2_runq between p2_isp_cut and p2_sort): fitted once by MT2 with
+  // P2_PXQ_PIX on the ispq points (make timing-fit T=ispq; docs/timing.md 13.3; 300 [G] before)
+  localparam int P2_RUNQ_N = 305;
+
   localparam int P2_EPOCH_BITS = 7;   // the SHADE pass number modulo 128, counted by p2_isp_cut; in the sorter's key
 
   // run-stream item (p2_isp_cut ... p2_tbuf), valid/ready at every hop; 124 bits. Pass and entry boundaries are the

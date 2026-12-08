@@ -26,7 +26,9 @@
 #               outputs deleted once compared, but for the logs)
 #
 # The last lines are frames_hw_cmp.py's: "frames_hw: <item> <config>: ...; <c> checks, <f> failures" and
-# "frames_hw: PASS" / "FAIL". FRAMES_TIMEOUT: seconds p2-offline may take (7200). POLLY2_DUMPS, DCTESTS.
+# "frames_hw: PASS" / "FAIL". FRAMES_TIMEOUT: seconds p2-offline may take (7200). POLLY2_DUMPS, DCTESTS. FRAMES_HW_CUT=<k>
+# (MT2 round 2; a test only): the stream cut after its k-th check point (a page dump or a readback), the pages and the
+# readbacks before it compared (a sampled gate's reduced item, tools/gate/sample_items.py --reduce <group>:hw).
 set -u
 item=$1; cfg=$2; root=$3
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -66,6 +68,23 @@ case "$kind" in
       $1 == "dump32" && index($4, cap "/page") == 1 { f = substr($4, length(cap) + 2); print f, n > (run "/pages.txt") }
       $1 == "dump32" && $4 == cap "/readback.bin" { k++; print k, n + 0 > (run "/readbacks.txt"); print $1, $2, $3, run "/rb." k ".bin"; next }
       { print lit($0, cap, run) }' "$cap/stream.txt" > "$run/stream.txt"
+    if [ -n "${FRAMES_HW_CUT:-}" ]; then
+      # MT2 round 2 (a sampled gate's reduced item, tools/gate/sample_items.py --reduce <group>:hw): the stream up to its
+      # FRAMES_HW_CUT-th check point (a page dump or a readback, in stream order); the pages and readbacks before it are
+      # exactly the full run's. cut.txt: "<k> <check points of the whole stream>" for frames_hw_cmp.py (labels.txt keeps
+      # the pages written; the capture's readbacks are compared up to the last one in the cut)
+      last=$(awk -v K="$FRAMES_HW_CUT" -v run="$run" '$1 == "dump32" && ($4 == run "/readback.bin" || index($4, run "/rb.") == 1 || $4 ~ /\/page[0-9]+\.off\.raw$/) { k++; if (k == K) n = NR }
+        END { print n + 0 }' "$run/stream.txt")
+      all=$(grep -cE '^dump32 .*(/rb\.[0-9]+\.bin|/page[0-9]+\.off\.raw)$' "$run/stream.txt")
+      [ "$last" -gt 0 ] || { echo "frames_hw_run: $name: no check point $FRAMES_HW_CUT in the stream"; echo "frames_hw: FAIL"; exit 1; }
+      head -n "$last" "$run/stream.txt" > "$run/stream.cut" && mv "$run/stream.cut" "$run/stream.txt"
+      echo "$FRAMES_HW_CUT $all" > "$run/cut.txt"
+      awk -v run="$run" 'NR == FNR { if ($1 == "dump32" && match($4, /\/page[0-9]+\.off\.raw$/)) { p = substr($4, RSTART + 5); sub(/\.off\.raw$/, "", p); have[p] = 1 } next }
+        $1 != "LABEL" || ($2 in have)' "$run/stream.txt" "$run/labels.txt" > "$run/labels.cut" && mv "$run/labels.cut" "$run/labels.txt"
+      awk 'NR == FNR { if ($1 == "dump32" && $4 ~ /\/rb\.[0-9]+\.bin$/) n++; next } FNR <= n' "$run/stream.txt" "$run/readbacks.txt" > "$run/rbcut" 2>/dev/null &&
+        mv "$run/rbcut" "$run/readbacks.txt"
+      [ -s "$run/readbacks.txt" ] || rm -f "$run/readbacks.txt"
+    fi
     env "${envs[@]}" timeout "${FRAMES_TIMEOUT:-7200}" "$OFF" - < "$run/stream.txt" > "$run/p2.log" 2>&1
     st=$?
     if [ -f "$run/readbacks.txt" ]; then

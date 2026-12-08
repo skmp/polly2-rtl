@@ -7,7 +7,8 @@
 # prerequisite of lint-units (`lint-units: lint-<unit>`) with its own rule and waiver file, tb/<unit>/<unit>_lint.vlt.
 # make lint runs lint-units' prerequisites LINT_J at a time (PLAN 0 rule 8).
 P2_PKG_SRC  = rtl/v1/pkg/p2_hw_pkg.sv rtl/v1/pkg/p2_regs_pkg.sv rtl/v1/pkg/p2_pkg.sv rtl/v1/pkg/p2_zword_pkg.sv
-P2_CORE_SRC = rtl/v1/pkg/p2_hw_check.sv rtl/v1/p2_core.sv
+# (MT2: p2_core.sv from $(RTLV1), so that a copy of the tree, a mutant's or a fit's, can change it too)
+P2_CORE_SRC = rtl/v1/pkg/p2_hw_check.sv $(RTLV1)/p2_core.sv
 P2_LINT     = $(VERILATOR) --lint-only -Wall -Werror-USERFATAL
 
 .PHONY: lint lint-core lint-units

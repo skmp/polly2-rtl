@@ -73,9 +73,12 @@ package p2_tsp_pkg;
   localparam int P2_TSP_HYDBITS  = 21;
   // a sample point in half pixels: x0h = 2 (tileLeft + x) + half <= 2 (2016 + 31) + 1 = 4095 (tile x, y 6 bits)
   localparam int P2_TSP_XHBITS   = 13;
-  // the pixel queue (ARCHITECTURE 3.7.6, 6: PXQ_PIX 256, PXQ_RUNS 48 [I, MT2 fit])
+  // the pixel queue (ARCHITECTURE 3.7.6, 6): PXQ_PIX fitted once by MT2 with P2_RUNQ_N on the ispq points (make
+  // timing-fit T=ispq; docs/timing.md 13.3; 256 [I] before); PXQ_RUNS fitted after them (MT2 round 2): the points pin
+  // only >= 24 (192 / 8 pixels a run), 48 [I] kept on the tie; its upper value needs the 1-pixel point, TSP-bound in the
+  // RTL until MT4 / MT5 (13.3); spanahead checks it (MT5 / MT6)
   localparam int P2_PXQ_RUNS     = 48;
-  localparam int P2_PXQ_PIX      = 256;
+  localparam int P2_PXQ_PIX      = 192;
 
   // run start's product on the shared ALU (ARCHITECTURE 3.7.4: its multipliers serve run start's exact 16 x 13
   // products): seen(A) x x0h, the halves' exponent -1 folded in by run start (PlaneT::Value ax, by)

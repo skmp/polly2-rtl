@@ -102,6 +102,30 @@ every gate.
    is listed and left to the exhaustive run (frames-full: ispcache, ptchunkq, scalermeas, zword; isp-tile-full: ispcache, scalermeas; MT1); predictions from entries older than the last run and from static estimates are scaled by the gate's calibration,
    the measured / predicted wall of such items in its last run (`#calib` in the cost file). The summary
    gives the predicted wall and, after the queue, the actual. conventions 7.8.
+   **As of MT2** (the owner: the one global factor swung, frames-full 1.547 -> 3.329 -> 0.625, isp-tile-full 0.329 -> 0.185 ->
+   0.367, and ptchunkq and zword were never drawn): the calibration is **per group and family from measured per-item cost**
+   (`sample_items.py` Model): every measurement of an item (the cost file and its history `<cost>.hist`, which every sampled
+   run appends) with each run's speed fitted per group from the items measured in more than one run (the reference: the
+   linked runs' median speed, MT2 round 2; with the latest run as the anchor one slow run doubled every prediction), an item never measured predicted from the same case in another configuration times the case's own
+   ratio of the two (the quick gate's cost file), else by its static estimate times its family's (else its group's)
+   median measured / estimate; no global factor. `pq.py` corrects the deadline's predictions per group as the run goes (the measured
+   / predicted wall of the group's finished items). A family whose cheapest item is predicted over 0.25 x the budget is
+   **covered by a reduced item** (`--reduce`): that item cut to its first R renders (isp-tile-full's phase-halt: the
+   testbench's `--renders`; frames-full: frames_run.sh's `FRAMES_RENDERS`), a prefix being exactly the full run's first
+   renders; a family of a group with no such cut (frames-hw-full: a page set compared whole) is taken whole up to the
+   budget, past it listed and left to the exhaustive run; the summary says what each sample left out (the reduced items'
+   later renders and the family's other items; per group the items and weight not drawn and the families not touched).
+   **Round 2** (MT2's verifier): frames-hw-full's tests are reduced too, their stream cut after the R-th check point (a page
+   dump or a readback: `--reduce test-*:hw`, frames_hw_run.sh `FRAMES_HW_CUT`), and the gate's pre-filter on the raw last
+   cost is gone (it had put the always-run test-vary depthgaps_zadd out of the gate: the sample step failed on every seed);
+   a mandatory item (always-run or a family's) over 0.25 x the budget is cut where its group has a reducer, never dropped;
+   while the mandatory items are predicted over 0.7 of the budget's CPU the dearest reducible ones are cut to one common
+   cap, and every group left empty gets one cheaper item (every configuration touched: frames-hw-full's set-vary, png-vary
+   and vout-vary had run none). Only frames-hw's sets (a reader over a whole page set) have no reducer.
+   **Round 3** (MT2's verifier: measured / predicted still 0.35 .. 2.4 by group and day, and a fast run ended at half its
+   budget because the queue only dropped draws): the optional draws are a pool of 3 x the budget's CPU, started after every
+   mandatory item in their random draw order, so pq.py's per-group corrected deadline fills the budget on a fast box as it trims it on a slow one;
+   the model's per-day error stays (a known limit) and the queue absorbs it both ways (conventions 7.8).
 
 ## 1. Testbench architecture
 
@@ -424,6 +448,11 @@ the framebuffer as written so far, the RTL from the render's start) has its diff
   - `K` is fitted **once**, on the empty one-tile scene (2695 clk at 16 bpp, 3005 at 0888), and recorded in
     `docs/timing.md`.
   - Slopes (N = 64..256 objects) within 0.1 clk an object. Single differences within 5 clk.
+  - **Approved by the owner 2026-12-08 (MT2, decision D14):** the runs still to shade when the ISP ends (analyze.py table 27,
+    `runs` rows of tb/timing/gate.txt; `RUNS` in tools/timing/gate_timing.py) within **5 runs**. Neither tolerance above
+    applies to a run count; 5 is the ispq fit's own worst residual (4.3 runs, docs/timing.md 13.3) rounded up, i.e. the
+    resolution the fitted sizes reach on the console's numbers, not the console's repeatability (5 clk of lead is ~0.15
+    runs at 1041 clk a tile). The MT2 gate's runs rows pass only with it (the 565 background row at 3.9 runs).
 - **Timed scenes.** The timemeas scenes exist only in the console build (GAP conv G2). Option (a): ask the
   dreamcast-tests owner for a PC emission (D7). Option (b), the fallback: `tools/timing/tm_emit.cpp`, our own emitter
   against `common/pvrtest2.h`, kept small and checked scene by scene against `pvr-tests/timemeas/main.c`.
@@ -1725,6 +1754,106 @@ too; seed 84887: 499 items, 5220 s (3778: the uncalibrated frames-vary ptchunkla
 The starting table (timing.md 12.5): 130 scenes in 0 .. 14 (MT0 88), 5,352 slower (5,601), 855 faster (648). The games
 chart (agents/sim-vs-hw, not gated): median 1.687x (MT0 1.70x), 3 of 63 within +-10 % (MT0 3).
 
+### MT2 As built (2026-12-05; docs/timing.md 13)
+
+**Gate** `make timing T=ispq` (tools/timing/gate_timing.sh --stage ispq; tb/timing/gate.txt group `ispq`): 20 checks
+PASS, 32 reported (about 60 s; round 3: the fit's three points no longer gated, rule 6). Gated (PLAN 1.5 tolerances; the
+runs left within 5 runs, `RUNS`: the tolerance §1.5 records, decision D14 accepted by the owner 2026-12-08, taken from the fit's own worst residual, 4.3,
+rounded up):
+the cutter, one clock a run (the slope over 64 .. 384 runs, 1.000 against 1.004, and all eight placements of the cut tables
+within 5, k 6 and 7 included: 124 / 248 against 126 / 252); the ispq rows not in the fit, each with its pace: background
+565 440.6 runs left against 436.7 (lead 15283 / 15250), one sprite 434.1 / 434.9 (19996 / 19916), 4 and 2 sprite rows
+434.1 / 433.8 and 434.2 / 434.3; (round 2 gated the fit's three points themselves, 434.1 / 438.4 / 462.0 against 436.4 /
+442.6 / 462.2; round 3 reverted that: rule 6) the ISP's bit of seen polygons with long runs, 1 quad 32x32 +31 (+30), 4 quads 8x32 +208 (+209); and (new) the
+ISP's bit for each list pointer, 31 / 31 / 29 / 29 / 29 against 27 / 29 / 28 / 27 / 28.
+**How tightly the gate pins the fitted sizes** (round 2, the verifier; round 3: with the fit's points ungated again
+(rule 6) `make timing T=ispq` no longer catches PXQ_PIX 128 or PXQ_RUNS 16 (round 2's mutants `pxq-pix-128`, `pxq-runs-16`
+are dropped); every fitted size is pinned by `make timing-fit T=ispq` alone, which fails unless the RTL's sizes are the
+fit's; the text below is round 2's): every gated runs row but the fit's 16- and 8-pixel
+points is 32 pixels a run, where the sizes move the runs left by about 0.7 a place of RUNQ_N and not at all by PXQ_PIX or
+PXQ_RUNS; with the fit's points gated, PXQ_PIX 128 (8 / 16 pixels a run -6.2 / -7.3) and PXQ_RUNS 16 (-5.4) fail `make
+timing T=ispq` (mutants `pxq-pix-128`, `pxq-runs-16`), but RUNQ_N 304 (-3.0 / -5.0 / -1.0) and 306 at PXQ_PIX 160 stay
+within 5: a size one place off is below the console's resolution here and only `make timing-fit T=ispq` (which fails
+unless the RTL's sizes are the fit's) pins it. The fit's surface is jagged, not smooth: 305 / 192 scores 23.5 but 306 / 192
+136.5, because at 16 pixels a run the runs left jump by 16 (438.4 -> 454.2) where RUNQ_N + PXQ_PIX / 16 passes ~317 (the
+ISP's last tile finishing its cut a row-barrier step earlier); docs/timing.md 13.3.
+**Departures from the row above** (the tree wins; PLAN 0 rule 6) -- **accepted by the owner 2026-12-08**:
+decision **D14** (§5), (a)-(d) with the runs-left tolerance; the 476 point, PXQ_RUNS's upper value, the one-pixel
+seen-polygon bits and spanahead move to the first TSP-free milestone (MT4's store, MT5's run start):
+(1) the fit runs on three of the four ispq points: the fourth (32 columns of 1x32, one pixel a run, 476) is set-up and
+run-start bound in the RTL (pace 9008 against 7205; the store's 16 entries for 32 primitives taking turns, MT4 / T6; run
+start, MT5), its runs left are 366 whatever PXQ_RUNS (8 .. 128) and whatever PXQ_PIX, and with it in the least squares
+the fit runs to the grid's edge (RUNQ_N 312, sum 10,235 against the three points' 23.5 at 305 / 192); `make timing-fit
+T=ispq` prints it (gate.txt `rfitruns`) and the sum over all four for every point. (2) `PXQ_RUNS` is now fitted (round 2:
+at the fitted RUNQ_N / PXQ_PIX over 8 .. 128 on the same points), but the points pin only a lower bound: 8 / 16 give sums
+177.2 / 52.9 (at 8 pixels a run 192 / 8 = 24 runs fill the credits), 24 .. 128 all 23.46; the tie keeps the RTL's 48
+(the fit's rule); its upper value needs the 476 point (MT4 / MT5). (3) The ISP's bit of seen polygons with one-pixel runs
+(32 quads 1x32 +5104, 1024 quads 1x1 +23753; RTL 5002 / 22752) and the spanahead bursts are **reported**, not gated: the
+first is the TSP's time for its last ~430 one-pixel runs (its per-run and per-primitive costs, MT4 / MT5: the TSP's own
+difference on 1024 quads 1x1 is 38339 against 38940), the second needs the console's pixel pace on the 64-tile textured
+scenes (the RTL's is about twice it: texture fills and VRAM rows, MT6 / MT7) and its run start (MT5). Reported until a
+probe, as planned: the 32x1 rows (T3: runs left 11.8 against 28.1, pace 3598 against 1736) and the cut overlap table (T4:
+the RTL hides no cutting behind the next tiles, 128 / 150 / 154 / 176 where the console's are 70 / 1 / 0 / 6).
+**Fits** (`make timing-fit T=ispq`, once; round 2: 943 s, PASS): `RUNQ_N` x `PXQ_PIX` over 298 .. 312 x 128 .. 288, least
+squares on the runs left at 32 / 16 / 8 pixels a run: **RUNQ_N 305, PXQ_PIX 192** (434.1 / 438.4 / 462.0 against 436.4 /
+442.6 / 462.2, sum of squares 23.46, a tie with 307 / 160 broken by the lower RUNQ_N; 300 / 256 gave 49.6); then
+**PXQ_RUNS 48** (tied 24 .. 128, above). K stays 269 (bgonly's TSP clock is unchanged, 2723; PLAN 1.5's rule asks no
+re-fit), VR_ROW 10.
+**Mechanisms** (ARCHITECTURE 3.2, 3.5, 3.7.6, 1.3 As built (MT2)): the arbiter takes the region array's reads first (C0 >
+C5 > ... > C1: with MT1's C5 first the 0888 write-out held the sequencer, and the ISP led by 1.6 tiles instead of 14.6);
+the ISP's bit is the last entry's eoe accepted (ARCHITECTURE 3.4.8 [I]; MT1's "and ctl done" put the last entry's empty
+punch-through phase before it: 173 clk for a punch-through pointer against the console's 28), the render's end (ev_tsp,
+ev_vid) still waiting for ctl; the fitted sizes. The cutter needed no change. A timing-tap snapshot at the ISP's end
+(`lsort lrst lpxq lpx`) shows where the runs sit (background: run queue 304, sorter 97, SRQ and setup 34, pixel queue 6).
+**Mutants** `make timing-mutants T=ispq` (tb/timing/mutants_ispq.txt, the whole tree as the folder: `p2_core.sv` is read from
+`$(RTLV1)` since MT2): 5 of 5 caught (C5 first, MT1's ISP bit, a run queue 16 shorter, the pixel queue without credits,
+the cutter +1 clk a run; round 2's PXQ_PIX 128 and PXQ_RUNS 16 were caught only through the gated fit points and are
+dropped in round 3).
+**Also (MT1's verifier, the owner):** the sampled `-full` gates' calibration per group and family from measured per-item
+cost, the heavy families covered by a reduced item, what each sample leaves out reported (rule 10 "As of MT2",
+conventions 7.8).
+**The rest of the regression** (agents/mt2/gates/results.txt, 2026-12-05/06, J 16, one gate at a time): every quick
+gate PASS (frames 3321 s with its pinned VRAM-race list unchanged, frames-hw 3006 s, lint, scaffold, fp, isp-edge,
+isp-depth, isp-setup, refglue-selftest, isp-tile-op, isp-tile, sort, tsp-setup, tsp-run, tsp-tile, wout, timing-harness,
+`timing T=isp` 71 checks, `timing T=ispq`), `make timing-fit T=ispq` PASS (90 points, 8 min 29 s), timing-report PASS (the
+races lists unchanged), every mutant gate PASS (frames-unit-mutants 141 of 165 through the frame subset, as MT1;
+`timing-mutants T=isp` 6 of 6, `T=ispq` 5 of 5). The sampled `-full` gates (seed 60757; docs/timing.md 13.6 has each one's
+predicted and actual wall, per group, and what it left out): isp-tile-full PASS (4293 s queue wall), sort-full PASS (864),
+tsp-run-full PASS (150), tsp-tile-full PASS (3388), frames-full: every item PASS but the gate's report step broke (its
+script was edited while it ran), rerun with seed 58348 PASS (4917 s, the pinned race list checked); frames-hw-full PASS
+(6503 s: a random item predicted at 1,769 s ran 6,503), rerun with seed 18220 PASS (4518 s; test-base scalermeas, 3480 s and a page set compared whole, listed and left to the exhaustive run).
+The starting table (docs/timing.md 13.5): 130 scenes in 0 .. 14 (MT1 130), 5,337 slower (5,352), 870 faster (855). The
+games chart (agents/sim-vs-hw, not gated): median 1.689x (MT1 1.687x), 3 of 63 within +-10 % (MT1 3). No console run:
+the archived ispq, cut, seen-polygon, list and spanahead numbers sufficed for the fit and the gated values (T3 and T4
+stay open).
+**Round 2** (the verifier's six points; docs/timing.md 13.7; agents/mt2/gates/results_r2.txt, 2026-12-06/07, J 16): `make
+timing T=ispq` 23 checks PASS, `timing-mutants T=ispq` 7 of 7, `timing-fit T=ispq` PASS (943 s: RUNQ_N 305, PXQ_PIX 192,
+PXQ_RUNS 48 on a tie over 24 .. 128), `timing T=isp`, `timing-mutants T=isp`, timing-harness and its mutants,
+timing-report (the table and the races lists unchanged), frames-hw 7,715 s and frames 9,271 s PASS (a box 2.5 x slower
+that evening); the sampled -full gates on seed 26154: isp-tile-full 4,283 s queue wall, sort-full 813, tsp-run-full
+186, tsp-tile-full 5,120, frames-hw-full 4,973 (every family and every configuration touched; depthgaps_zadd reduced to
+16 of 34 check points), all PASS; frames-full: every item PASS but the race list (dump_20kdm2 lat4 r0, never sampled
+before; MT1's RTL gives the same race render under lat1 / lat4 / lat16 / vary, so the four lines were added to
+tb/frames/races_expected.txt), rerun on seed 36247 PASS (3,593 s). The games chart 1.689x, 3 of 63. The only RTL edit in
+round 2 is a comment (p2_tsp_pkg.sv's PXQ_RUNS line), made after the gates. No console run.
+**Round 3** (the verifier's six points; docs/timing.md 13.8; agents/mt2/gates/results_r3.txt; no RTL change): (1) the
+departures and (3) the runs-left tolerance are put to the owner as **D14** (§5) and §1.5's proposed entry; they are not
+decided here. (2) Rule 6 restored: the fit's points are skipped by the stage gate again (gate_timing.py, timing_probe.sh),
+`make timing T=ispq` 20 checks, the mutants 5 of 5 (round 2's two size mutants dropped: only the fit pins the sizes).
+(4) The sampled gates' wall now follows the budget both ways: the optional items start after every mandatory one (pqlib
+tier), in their random draw order (longest first, a first try, touched 32 of 297 free-running families), and sample_items.py lists an optional pool of 3 x the budget's CPU (`OVERDRAW`), so a fast run keeps starting them
+until pq.py's per-group corrected deadline; the coverage gives per group the families touched by what ran. The per-group
+model still mispredicts the day's speed (0.35 .. 2.4, the verifier's run): a known limit, which the queue now absorbs in
+both directions. (5) probes.txt T3's residuals and ARCHITECTURE §6's PXQ_RUNS cell made consistent with timing.md 13.3.
+(6) mutants.py refuses a whole-tree (`RTLV1`) mutant of a file the build names by its literal rtl/v1 path (the packages,
+p2_hw_check.sv, p2_isp_entq.sv), which built unchanged and showed only as SURVIVED (conventions 7.7).
+Regression (no RTL change; make frames, frames-hw and frames-unit-mutants not re-run, round 2 ran them on the same RTL):
+every other quick and mutant gate PASS, timing-fit T=ispq PASS (923 s, the same sizes), timing-report PASS (table and races
+lists unchanged: 130 / 5,337 / 870; 5,492 of 7,319 cells); the sampled gates on seed 76943 all PASS, queue walls 4,074 /
+913 / 189 / 4,846 / 4,106 / 4,009 s (isp-tile-full, sort-full, tsp-run-full, tsp-tile-full, frames-full, frames-hw-full; a
+slow box, 1.0 .. 2.6 x the model), every family of every mandatory group touched; the games chart byte-identical to round
+2 (1.689x, 3 of 63). No console run.
+
 ### MQ. Synthesis testing projects (the user runs Quartus)
 
 Per-unit `quartus/timing/<unit>/` harnesses (lib/fp, the ISP lanes, the ISP buffer, the sorter, the pixel pipe stages)
@@ -1818,6 +1947,8 @@ dreamcast-tests owner through `OPEN_ITEMS.md`. Never run from here. Ordered by w
 | D12 (new, M9) | Sampled full gates (rule 10): "all phase-halt items" and "1-1.5 h" do not leave room for the "random subset of free-running segments". The 6,084 phase-halt items in full cost 47,409 CPU s (3,255 s queue wall at J 16, 2026-11-23; 49,681 in M7's exhaustive run, 90,611 in M8's on a busier box), so a 4,000 s isp-tile-full budget draws about 119 of 7,401 free-running segments (1.9 % of their weight) beside the 12 always-run ones, and none on a clean tree | as built: every phase-halt item in full, the random draws whatever the budget leaves (the gates' default). Alternatives: (a) `SAMPLE_PH_RENDERS=8`, each phase-halt case's first 8 renders where it has more (130 cases; a third to a half of the phase-halt weight freed for free-running draws; phase-halt carries the RTL's state, so a case cannot be cut elsewhere); (b) a larger `SAMPLE_BUDGET` (each further hour at J 16 is about 55,000 CPU s; the free-running items in full cost 124,000 CPU s in M7's exhaustive run, 339,000 in M8's) |
 | D13 (new, M13; M12's verifier) | The VRAM-race class (§0 rule 4, §1.6) lets a render the hazard detector flags differ by any amount without failing. M13's sequencer mutant "a 5-word entry read as 6" passes scenegen seed 6 that way (the misread region array reads 20 framebuffer words; 8,041 words differ, all in the race class) and fails seed 18. In the tree the gates now list every race render with its difference count per configuration (frames, frames-full, frames-hw); frames-hw's readback check (M13 round 2) puts a readback after a VRAM-race render in the same class, counted per item and per configuration | as built: the class is reported, never a pass or a fail (the rule unchanged). Options: (a) a pinned expected-race list (`tb/frames/races_expected.txt`: case, render, configuration, the difference count or "equal"), failing when a render enters or leaves the list or its count changes; (b) failing when the number of race renders or of differing race renders of a configuration changes from the last accepted run (cheaper, weaker: a mutant that only changes the amount passes) |
 
+| D14 (MT2; MT2's verifier, round 2; **decided by the owner 2026-12-08: accept (a)-(d)**, the proposal) | MT2 departs from its row in §2, which the owner approved: (a) the fit runs on **three** of the four ispq points: the fourth (32 columns of 1x32, one pixel a run, 476) is, in the RTL, set-up and run-start bound (pace 9008 against 7205 clk a tile; MT4's store, MT5's run start), its runs left are 366 whatever PXQ_RUNS or PXQ_PIX, and with it in the least squares the fit runs to the grid's edge (RUNQ_N 312, sum 10,235); (b) **PXQ_RUNS is not determined**: the three points pin only PXQ_RUNS >= 24 (24 .. 128 tie at 23.46), the RTL keeps 48 on the tie; (c) row items **reported instead of gated**: the ISP bit of seen polygons with one-pixel runs (+5104 / +23753; RTL 5002 / 22752: the TSP's per-run and per-primitive costs, MT4 / MT5) and the spanahead bursts (45-70 runs; RTL -92 .. 49: the RTL's textured pace and run start, MT5-MT7); with (a) and (c), §6's over-fitting check ("3 parameters for 4 points, checked on the 4 other ispq rows and on spanahead") is reduced to the 4 other rows; (d) the runs-left tolerance of 5 runs (§1.5, proposed), which the gated ispq rows need. The verifier confirmed the technical reasons and the numbers (round 2) but cannot accept a change to the approved criteria | accept (a)-(d) for MT2, with the 476 point, PXQ_RUNS's upper value, the one-pixel seen-polygon bits and spanahead **moved to the first milestone whose stage makes them TSP-free** (MT5 for the run start; MT4's store first), where the fit of PXQ_RUNS is re-checked (not re-fitted unless rule 6's "once" is waived). Alternatives: (e) keep MT2 open until MT4 / MT5 land, the row as approved; (f) accept (a)-(c) but gate the runs rows only through the per-scene §1.5 rule (they then fail: the gated rows' 64-tile scenes are 429 .. 513 clk outside the per-scene window at the TSP bit (ispq 1, 2, 6, 7: +429, -513, -487, -481), the write-out's pace, MT7; docs/timing.md 13.8) |
+
 **Decided (2026-11-26, delegated by the owner on 2026-11-25: "decide as you see fit; the console is available").**
 These answers replace the proposals in the table where they differ.
 - **D1:** the TA is out of scope for the CORE milestones (M0-M13, MT0-MT9, MQ and the exhaustive run). The owner has
@@ -1852,7 +1983,7 @@ These answers replace the proposals in the table where they differ.
 | the L2 glue does not build or link as nm suggested (conv G10) | M5 is first in the tile track, its self-test proves it, and M1-M4 do not depend on it |
 | tile-level lockstep hides an order bug that only frames show (stuck alpha, `offsKept` across tiles) | M12's frame gate and dual mode. `offsKept` is compared at every pass end in M11. The free-running ISP mode (M7) covers the barrier |
 | a race mechanism guessed wrong shifts deterministic cells | every race mechanism is one sub-block with a switch to refsw3's behaviour; MT8 gates only after its probe; `races_expected.txt` keeps the misses visible |
-| a timing fit with too many free parameters | parameters are fixed in pipeline order (MT1 to MT9). Each is fitted once, on the data that isolates it, and never re-tuned per scene. The ispq fit has 3 parameters for 4 points, checked on the 4 other ispq rows and on spanahead |
+| a timing fit with too many free parameters | parameters are fixed in pipeline order (MT1 to MT9). Each is fitted once, on the data that isolates it, and never re-tuned per scene. The ispq fit has 3 parameters for 4 points, checked on the 4 other ispq rows and on spanahead. **As built MT2 (D14 accepted 2026-12-08):** 2 parameters fitted on 3 points (PXQ_RUNS only bounded below), checked on the 4 other ispq rows; the 4th point and spanahead reported until MT4 / MT5 |
 | the primitive cache's content is guessed wrong (descriptors against vertices) | functionally invisible; one module; T13 decides; replays can be switched to walks |
 | simulation speed of whole frames (32-lane ISP, 1 px/clk TSP, ~10-40 M clocks a frame) | clang -O3 -march=native, then PGO trained once (conv §6.2); shard frames across processes; subsets while iterating |
 | the 64-bit depth key and the replicated ISP RAMs are large for synthesis | correctness first; MQ reports the RAM count; ARCHITECTURE §8 item 12 |

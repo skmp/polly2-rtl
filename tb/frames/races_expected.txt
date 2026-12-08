@@ -7,6 +7,10 @@
 frames-hw test:texctl base r7 equal
 frames-hw test:texctl vary r7 equal
 frames dump_20kdm2 base r0 equal
+frames dump_20kdm2 lat1 r0 equal
+frames dump_20kdm2 lat16 r0 equal
+frames dump_20kdm2 lat4 r0 equal
+frames dump_20kdm2 vary r0 equal
 frames gen_10 base r0 equal
 frames gen_10 lat1 r0 equal
 frames gen_10 lat16 r0 equal

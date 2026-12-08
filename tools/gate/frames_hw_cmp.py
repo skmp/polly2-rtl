@@ -27,7 +27,9 @@ Kinds (tools/gate/frames_hw_run.sh made the run folder):
          logic): no more words than refsw3-known's count.
   z      build/tools/ztap_cmp on the run's ztap.txt and fit/zdump_data/<scene>.txt: every depth the console read out
          equal to the RTL's (the key in refsw3's bits, tb/common/zkey.h).
-Every kind fails when p2-offline did not exit 0 or 2, or a render did not end. Prints
+A test run with FRAMES_HW_CUT (MT2 round 2, a sampled gate's reduced item; the run folder's cut.txt): its pages and
+readbacks up to the cut, the archived crc lines' first lines, a line "<tag>: reduced: ...". Every kind fails when
+p2-offline did not exit 0 or 2, or a render did not end. Prints
     frames_hw: <kind>:<name> <config>: <what was compared>; <c> checks, <f> failures
 (the checks: pixels, words or readings compared; the failures: those that differ outside refsw3-known and the race
 class), the same counts alone on a line "frames_hw: <kind>:<name> <config>: <c> checks, <f> failures" (tools/gate/pq.py's
@@ -96,6 +98,9 @@ def readbacks(name, run, races, tag):
     if not os.path.exists(cap):
         return len(before), 0, 0, 0, f"{len(before)} readbacks but no {cap} (capture_hwstream.sh again)"
     ref = {int(k): h for k, h in (l.split() for l in open(cap))}
+    if os.path.exists(os.path.join(run, "cut.txt")):
+        # a reduced item (frames_hw_run.sh FRAMES_HW_CUT): the capture's readbacks up to the cut's last one
+        ref = {k: h for k, h in ref.items() if k <= max(before, default=0)}
     if len(ref) != len(before):
         return len(before), 0, 0, 0, f"{len(before)} readbacks in the stream, {len(ref)} in {cap}"
     p2f = os.path.join(run, "rb_p2.txt")
@@ -182,6 +187,11 @@ def main():
     clk = f"{len(rend)} renders, ISP {sum(r['isp'] for r in rend)} / TSP {sum(r['tsp'] for r in rend)} clk"
     checks = failures = 0
     what = ""
+    # MT2 round 2: a reduced item (frames_hw_run.sh FRAMES_HW_CUT): "<k> <of>" check points of the stream
+    cutf = os.path.join(run, "cut.txt")
+    cut = open(cutf).read().split() if os.path.exists(cutf) else None
+    if cut:
+        print(f"{tag}: reduced: the stream cut after check point {cut[0]} of {cut[1]} (the pages and readbacks before it)")
     if kind == "test":
         tainted = set()
         pf = os.path.join(run, "pages.txt")
@@ -231,7 +241,11 @@ def main():
         with open(os.path.join(run, "p2.log"), errors="replace") as f:
             open(crc, "w").writelines(l for l in f if l.startswith("PVRIO crc"))
         hwcrc = os.path.join(DCT, "fit", "hw", name, "hw.crc")
-        if os.path.exists(hwcrc) and open(hwcrc).read() != open(crc).read():
+        hwtxt, offtxt = (open(hwcrc).read() if os.path.exists(hwcrc) else None), open(crc).read()
+        if hwtxt is not None and cut:
+            # a reduced item's stream ends early: its crc lines are the archived ones' first lines
+            hwtxt = "".join(hwtxt.splitlines(True)[:len(offtxt.splitlines())])
+        if hwtxt is not None and hwtxt != offtxt:
             stale = "; input-stale (off.crc is not the archived hw.crc)"
         nrb, rbeq, rbrc, rbbad, rberr = readbacks(name, run, races, tag)
         if rberr:
