@@ -1,0 +1,27 @@
+# tb/timing/order.txt: MT3's checks (make timing T=order; PLAN MT3, decision D15; docs/timing.md 14), read by
+# tools/timing/gate_order.py: the palette clock's shading order of the TM_ORDER scenes, the RTL's against the console's
+# archived logs (dreamcast-tests fit/timemeas_logs), through order.py's window model (96 places, the oldest run chooses the
+# primitive) and its glitch rule.
+#
+# <kind> | <variant> | <console log> ... | <scenes> | <SPAN_SORT_CFG> | <what>
+# gate: the RTL's out-of-order runs at 96 equal the console's rest (its out-of-order runs that are not glitch pixels), and
+#       the counts at 92 .. 100 agree within the console's glitch pixels; early / rep / off: reported (gate_order.py).
+
+# PLAN MT3's 23 scenes (runs 38 / 39; run 41 repeats them and adds the two-tile scenes 23, 24), default SPAN_SORT_CFG 0x101
+gate  | order | timemeas_run38_order.log timemeas_run39_order.log timemeas_run41_order.log | 0-10,12-17,19,22-24 | 101 | the window of 96 runs, the oldest run's primitive drained, every scene without an early drain
+# the early drains (GAP T5; D15): deterministic in runs 38 / 39 / 41 and with 0x101 / 0x001, absent with the TSP cache
+# bypassed (0x10101): a TSP-side mechanism (the set-up store, MT4 / T6), not the window's
+early | order | timemeas_run38_order.log timemeas_run39_order.log timemeas_run41_order.log | 11,18,20,21 | 101 | the early drains: column 31 of 32 columns of 1x16 (11, 20, 21), the background and column 0 of 16 columns over the background (18)
+
+# single console runs with SPAN_SORT_CFG overridden (run2.sh timemeas+030=<v>), reported
+rep   | order-sort10101 | timemeas_spansort10101_order.log | all | 10101 | the TSP cache bypassed: no early drains (scene 10: one pixel 115 / 126 writes stale, beyond the glitch rule's 112-124)
+rep   | order-sort101   | timemeas_spansort101_order.log   | all | 101   | 0x101 written explicitly (the default)
+rep   | order-sort1     | timemeas_spansort1_order.log     | all | 1     | offset sort off: the whole tag is the key
+rep   | setupk          | timemeas_setupk_101.log          | all | 101   | TM_SETUPK scenes 25-31 (q columns and a polygon over the rest)
+rep   | sortoff         | timemeas_sortoff_101.log         | all | 101   | TM_SORTOFF scenes 32-42 with the sorter on
+rep   | sortoff-sort1   | timemeas_sortoff_1.log           | all | 1     | TM_SORTOFF scenes 32-42, offset sort off
+
+# the sorter off: near raster order on the console, raster in refsw3 and the RTL (GAP T5)
+off   | order-sort0     | timemeas_spansort0_order.log     | all | 0     | the order scenes, sorter off
+off   | setupk-sort0    | timemeas_setupk_0.log            | all | 0     | TM_SETUPK scenes, sorter off
+off   | sortoff-sort0   | timemeas_sortoff_0.log           | all | 0     | TM_SORTOFF scenes, sorter off

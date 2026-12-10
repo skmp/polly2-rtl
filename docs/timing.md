@@ -1711,6 +1711,121 @@ isp-tile-full, PASS, was the longest-first try; its sort-full stopped by hand):
 All PASS. The games chart (agents/sim-vs-hw, regenerated from this tree's p2-offline): byte-identical CSV to round 2,
 median 1.689x, 3 of 63 within +-10 % (MT1 1.687x, 3). No console run.
 
+## 14. MT3: the sorter's order (2026-12-10)
+
+PLAN MT3; `make timing T=order` (tools/timing/gate_order.py on tb/timing/order.txt, through dreamcast-tests' order.py),
+`make timing-mutants T=order` (tb/timing/mutants_order.txt). No fit (the PLAN row has none) and no RTL change: the order
+mechanism is M8's p2_sort (ARCHITECTURE 3.6). The departure from the PLAN's gated number is decision **D15** (PLAN 5),
+put to the owner.
+
+### 14.1 What the RTL does, and what the console's 6 / 20 are
+
+The RTL's shading order of every palette clock scene equals order.py's window model exactly (MT0's report already showed
+it): 0 runs out of order at 96 on all 28 tiles of the 25 TM_ORDER scenes, and at every other window the model's own
+count. The console's out-of-order runs at 96 (order.py --fit, the PLAN's "6 / 20 in runs 38 / 39") are two things the
+window does not produce:
+
+| scene (tile) | run 38: all / glitch / rest | run 39 | run 41 | RTL |
+|---|---|---|---|---|
+| 3 | 1 / 1 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 0 |
+| 4, 7, 9, 12, 13, 14, 15, 19 (1), 22, 23 (1) | 0-1, all glitch | 0-1, all glitch | 0-1, all glitch | 0 |
+| 17 | 1 / 1 / 0 | 2 / 2 / 0 | 0 / 0 / 0 | 0 |
+| **11** | 3 / 1 / **2** | 2 / 0 / **2** | 3 / 1 / **2** | 0 |
+| **18** | - | 5 / 0 / **5** | 6 / 1 / **5** | 0 |
+| **20** | - | 3 / 1 / **2** | 3 / 1 / **2** | 0 |
+| **21** | - | 2 / 0 / **2** | 3 / 1 / **2** | 0 |
+| every other scene | 0 | 0 | 0 | 0 |
+| **all** | **6** = 4 glitch + 2 rest | **20** = 9 + 11 | 19 = 8 + 11 | **0** |
+
+- **Glitch pixels** (4 / 9 / 8): one pixel holds a palette value 116-120 writes too old (order.py's rule: 112-124 under
+  both neighbours). Run to run they move (scene 17: 1 / 2 / 0); [I] they are the palette RAM's CPU write against the TSP's
+  read, not an order. The RTL applies P2_TIMED_WRITES through the register port, one write a clock, never stale.
+- **The early drains** ("rest", 2 / 11 / 11): deterministic, the same drains at the same places in every run:
+  - scenes 11, 20 (32 columns of 1x16 over 32 of 1x16) and 21 (32 columns of 1x16 over one polygon): drain #63
+    (primitive 31, lines 8-13) shaded between #57 and #58 (5 drains early), drain #95 (primitive 31, lines 14-15) between
+    #84 and #85 (10 drains early);
+  - scene 18 (16 columns of 1x32 at the even x over the background): the background's drain before primitive 0's at the
+    tile's start, and #17 / #35 / #51 / #69 (primitive 0 lines 4-10, the background lines 14-22, primitive 0 lines 19-26,
+    the background lines 30-31) each one or two drains early.
+
+### 14.2 The early drains, from the archived logs (no console run)
+
+What the archived logs show (gate_order.py's reported lines; agents/mt3/ the analysis):
+1. **They are not the window's.** Scenes 11 / 20 / 21 and scenes 3 / 22 (32 columns of 1x32) give the sorter the same
+   runs, from the same 32 sprites in the same list places, up to the first early drain: at drain #58 the window has taken
+   runs up to line 13 only. Scenes 3 and 22 have no early drain in any run. Whatever moves drain #63 forward is not in
+   the window's content, so no rule of the window (its size, compaction, the oldest run's choice, the emit condition: the
+   window is full throughout) can give it.
+2. **They vanish with the TSP cache bypassed** (SPAN_SORT_CFG 0x10101, timemeas_spansort10101_order.log): scenes 11, 18,
+   20 and 21 are in the window's order (rest 0), and so is every scene but one stale pixel in scene 10 (115 / 126 writes,
+   just outside the glitch rule). With 0x101 written explicitly and with 0x001 (offset sort off) they are there, the same
+   (rest 11 in both; 0x101's log has one more, scene 22, a single run). The end of render moves by under 1 % (scene 11: 1,105 writes against 1,113).
+3. **An early drain costs no setup.** Primitive 31's six runs of lines 8-13 in scene 11 read one palette value (214, run
+   39); each drain around it spans 4-5 writes (48-60 clk: a setup, tim 3.7). Under the bypass the same drain comes in
+   its place (232-234) and costs a setup like the others.
+4. **The sorter off shows the same thing.** Scene 18 with SPAN_SORT_CFG 0 (timemeas_spansort0_order.log; the sorter emits
+   in raster order): the background's runs are shaded before the column run in front of them in 479 of 512 places (15 of
+   16 on every line). The background is one primitive that stays set up; the 16 columns and the background are 17
+   primitives on every line against the store's 16 (tim 3.6 "Time with bit 0 off").
+
+**Reading [I]:** a run whose primitive is already set up in the TSP's store starts ahead of older runs whose primitives
+are still being set up, between the sorter's output and run start, and only with the TSP cache in use (bit 16 off). The
+sorter's order is the window's; the TSP shades it with set-up hits overtaking misses. Not known (GAP): which primitives
+stay set up (scene 11's column 31 survives 26 other setups: neither FIFO nor LRU replacement of 16 entries; T6), how far
+a run may overtake (5 drains, 30 runs at #58; 10 drains, about 30 runs at #95: a queue of ~30 runs, the size of the RTL's
+SRQ, 32?), and in which clock (T5's stamps). Those are the store's (MT4: `STORE_N`, replacement, T6) and run start's
+(MT5); the RTL's SRQ (ARCHITECTURE 3.7.1) issues in order. Within a SHADE pass every pixel has one run, so the overtaking
+changes no picture, as the console shows (no SPAN_SORT_CFG changes a picture, 3.6).
+
+### 14.3 The MT3 gate (make timing T=order)
+
+The palette clock variants (order, order-sort0 / 1 / 101 / 10101, setupk, setupk-sort0, sortoff, sortoff-sort0 / 1), each
+live into p2-offline with the palette writes (tools/timing/tm_order_writes.py: one write every 12.24 clk), as the console's
+log (tm_log.py), then gate_order.py on tb/timing/order.txt:
+- **gated** (decision D15's proposal), on the 21 scenes without an early drain (0-10, 12-17, 19, 22-24; 24 tiles) against
+  runs 38, 39 and 41: (a) the RTL's runs out of order at 96 equal the console's rest, i.e. the console's out-of-order runs
+  less its glitch pixels (all 0); (b) the window fingerprint: at 92, 94, 95, 97, 98 and 100 the RTL's count equals the
+  console's within the console's glitch pixels (a stale pixel moves a count by at most one; e.g. scene 3: 110 / 60 / 25 /
+  31 / 54 / 74 on both sides);
+- **reported**: the early drain scenes 11, 18, 20, 21 (the console's rest 2 / 5 / 2 / 2 a run, the RTL's 0, and which
+  drains moved); the SPAN_SORT_CFG overrides' single runs (0x10101: rest 1, scene 10's stale pixel; 0x101: 12; 0x001: 11;
+  TM_SETUPK 0x101: 1; TM_SORTOFF 0x101: 2 and 0x001: 1); the sorter off against raster order (window 1): the console
+  596 / 8 / 18 runs out of raster order (order / setupk / sortoff scenes; scene 18 alone 481, the background passing the
+  columns, 14.2 4.), the RTL 0 (raster, as refsw3); each scene's end of render, the console's against the RTL's (the RTL's
+  8 bpp palette texel at ~1 clk a pixel against the console's ~2, tim 3.1a: MT6).
+
+Result: **122 checks PASS** (61 per-tile comparisons x 2), 381 lines reported, about 18 s at J 16 (10 items of 2-9 s).
+The PLAN's number as written ("6 / 20 at 96 once the early drains are understood") is not met: the RTL gives 0 / 0, the
+glitch pixels are the palette's, and the early drains are the TSP's (14.2): **D15**.
+
+**Mutants** (`make timing-mutants T=order`, the order probe through tools/timing/timing_probe.sh order): window 95 and 97,
+the youngest-first drain, the circular FIFO with holes, emitting without the emit condition, the sorter bypassed whatever
+SPAN_SORT_CFG says: **6 of 6 caught**. Offset sort's `& ~7` is not among them: the order scenes are sprites (one tag
+each), so the gated scenes cannot tell it (the strips of TM_SORTOFF 39 / 40 can, single console runs, reported); make
+sort-mutants catches it.
+
+### 14.4 The emit condition and the sorter's rates
+
+- **The emit condition is pinned by the order scenes.** ARCHITECTURE 3.6's [G] (a step only on a full window or once the
+  oldest pass is closed) was chosen at M8 so that the order is SpanSort's whatever the cutter's pace. Without it (the
+  mutant `no-emit-condition`, gate_order.py on the order variant) the RTL's sorter, fed one run a clock by the cutter and
+  emptied into the SRQ's free places, chooses a tile's first drains on a window still filling: scene 3 178 runs out of
+  order at 96 (the console 0 or 1), scene 15 110, scene 12 31, and every multi-primitive scene fails. So at a tile's start
+  the console chooses its drains on a full window. Whether its sorter waits (the emit condition) or is held by the TSP
+  behind it (a shorter queue after the sorter, the first setups) the palette clock cannot tell; T5's stamps can.
+- **The rates are not pinned.** A sorter that takes a step every other clock (an exploratory mutant, agents/mt3) passes
+  every gated check: every order scene is setup- or pixel-bound behind the sorter (in the sweeps a one-pixel run of a new
+  primitive every ~45 clk). The RTL keeps one emit and one fill a clock [G]; T5's sorter-bound scene (one primitive,
+  one-pixel runs, untextured, stamped) measures them.
+
+### 14.5 The starting table, the races lists and the games chart after MT3
+
+No RTL change, so nothing moves: `make timing-report` (755 s) gives a table byte-identical to MT2's (6,381 scenes: 130 in
+0 .. 14, 5,337 slower, 870 faster, 44 without a console number), order.py --fit on the RTL's order run identical, the races
+lists unchanged (1,637 run-variable cells, 1,690 expected misses: T11 7, T12 1,683; 5,492 of 7,319 cells equal to the
+console). The games chart (agents/sim-vs-hw, sim-vs-hw-r8-mt3): CSV byte-identical to MT2's, median 1.689x, 3 of 63 within
++-10 %.
+
 ## Appendix A. Throughput and storage, in one place
 
 | work | clk |

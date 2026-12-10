@@ -2,14 +2,14 @@
 # tools/timing/races_check.py (PLAN 1.5: a probe marked landed must have no line left in tb/timing/races_expected.txt).
 # Kept by hand: a probe's line changes when its console run is archived in dreamcast-tests (landed) or when it is closed.
 #
-# <probe> | <status> | <unblocks> | <where it stands (2026-11-26, MT0; T2 2026-12-03, MT1; T3, T4 2026-12-05, MT2)>
+# <probe> | <status> | <unblocks> | <where it stands (2026-11-26, MT0; T2 2026-12-03, MT1; T3, T4 2026-12-05, MT2; T5 2026-12-10, MT3)>
 # status: open (not run), partial (run in part; what is known is in docs/timing.md), landed (run and archived; its
 # mechanism fitted or decided, its expected misses gone), closed (answered otherwise, or not needed)
 T1  | partial | VR_LAT, SEQ_AHEAD, OLW_AHEAD; MT1-MT7 | tim 3.1a (t1stamp_clock, not committed in dreamcast-tests: T1_SET 1 calibration done; T1_SET 2 and b-e open; the probe wedged the console twice, a safer design is needed first)
 T2  | open    | ISP_*, row-skip rule, MV_GAP; MT1 | TM_ISPRAST. MT1 (2026-12-03, no console run: the archived numbers sufficed for the gated ones): MV_GAP fitted 1 on mvn; the setup's input port (a quad's fourth corner +1, a strip's odd triangle +2) chosen [G] on the sprite's 19 and the strip of two's 34; open: the lone array triangle's 19 after a strip pair (strips 3 / 5: 53 / 87, RTL 50 / 84), thin triangles' rows, FPU_PERP_VAL and big edges, the first objects (with T1)
 T3  | open    | RUNQ_N / flags / ENT_N, the 32x1-rows pace; MT2 | TM_ISPQ2. MT2 (2026-12-05, no console run: the archived ispq numbers sufficed for the fit and the gated rows): RUNQ_N 305 / PXQ_PIX 192 fitted with flags taking no entry (the fit's residuals RTL - console -2.3 / -4.3 / -0.2 runs at 32 / 16 / 8 pixels a run, docs/timing.md 13.3; PXQ_RUNS 48 on a tie over 24 .. 128, its upper value open until the 476 point is TSP-free: MT4 / MT5); the 32x1 rows reported (runs left 11.8 against 28.1; the RTL's TSP sets up 32 primitives a tile at 3598 clk a tile against the console's 1736 pace)
 T4  | open    | the row barrier form; MT2 | TM_CUT2 (the cut overlap table 58 of 128, 11 of 256). MT2: reported; the RTL's row barrier hides none of the cutting behind the next tiles' ISP work (cutn: 128 / 150 / 154 / 176 against 70 / 1 / 0 / 6)
-T5  | open    | sorter rates and emit condition, early drains; MT3 | TM_ORDER + stamps
+T5  | open    | sorter rates and emit condition, early drains; MT3 | TM_ORDER + stamps. MT3 (2026-12-10, no console run: archived order / spansortcfg logs): the window model exact on the 21 scenes without an early drain (make timing T=order); the early drains (scenes 11, 18, 20, 21) vanish with the TSP cache bypassed (0x10101) and cost no setup: set-up hits overtaking misses after the sorter [I], MT4 / MT5 with T6 (PLAN D15); a full window at a tile's start pinned, the rates open
 T6  | open    | STORE_N, replacement, PT's 58; MT4 | TM_SETUPK2 (sort off 0x000 only)
 T7  | open    | ALU_NM, PXQ_*, lineshare; MT5 | TM_SPAN2
 T8  | open    | texture cache organisation, miss latency, coherence; MT6 | TM_TEXC

@@ -1854,6 +1854,40 @@ lists unchanged: 130 / 5,337 / 870; 5,492 of 7,319 cells); the sampled gates on 
 slow box, 1.0 .. 2.6 x the model), every family of every mandatory group touched; the games chart byte-identical to round
 2 (1.689x, 3 of 63). No console run.
 
+### MT3 As built (2026-12-10; docs/timing.md 14) -- D15 accepted by the owner 2026-12-10
+
+**Gate** `make timing T=order` (tools/timing/gate_timing.sh --stage order; tools/timing/gate_order.py on
+tb/timing/order.txt, through dreamcast-tests' order.py): the palette clock variants (order and its SPAN_SORT_CFG overrides
+0 / 1 / 101 / 10101, setupk, setupk-sort0, sortoff, sortoff-sort0 / 1) live into p2-offline with the palette writes, as
+the console's log; **122 checks PASS, 381 reported** (about 18 s). Gated, as D15 proposes: on the 21 TM_ORDER scenes
+without an early drain (24 tiles) against runs 38, 39 and 41, the RTL's runs out of order at 96 equal the console's rest
+(its out-of-order runs less its glitch pixels: 0 everywhere) and at 92 / 94 / 95 / 97 / 98 / 100 the RTL's count is the
+console's within the console's glitch pixels. Reported: the early-drain scenes 11, 18, 20, 21 (console rest 2 / 5 / 2 / 2
+in every run, RTL 0); the overrides' single runs; the sorter off against raster order (console 596 / 8 / 18 out of raster
+order in the order / setupk / sortoff scenes, the RTL 0 as refsw3); each scene's end of render.
+**Departure from the row above** (**D15**, §5, accepted by the owner 2026-12-10): the row gates "6 / 20 at 96 (runs 38 / 39) once the early
+drains are understood". The RTL gives 0 / 0; the console's 6 / 20 are 4 / 9 glitch pixels (one pixel 116-120 palette writes
+stale: the palette RAM's CPU write against the TSP's read, run-variable) and 2 / 11 runs of early drains. The early drains
+are not the window's (docs/timing.md 14.2): scenes 11 / 20 / 21 and 3 / 22 put the same runs in the window up to the first
+one and 3 / 22 have none; they vanish with the TSP cache bypassed (0x10101); an early drain costs no setup; with the sorter
+off scene 18's background passes the column runs in front of it 479 times in 512. Reading [I]: runs whose primitive is
+set up in the TSP's store start ahead of runs whose primitive is still being set up, after the sorter: MT4's store (which
+primitives stay set up, T6) and MT5's run start (how far a run overtakes), with T5's stamps.
+**Mechanisms**: none new; M8's p2_sort is the window model exactly (96 places, compacting, the oldest run's primitive, the
+offset key). The order scenes pin **the emit condition** (ARCHITECTURE 3.6 [G], M8): without it the first drains of a tile
+are chosen on a window the cutter is still filling (scene 3 178 out of order); its rates (one emit, one fill a clock [G])
+are not pinned (a sorter at half rate passes: every order scene is setup-bound behind it): T5.
+**Mutants** `make timing-mutants T=order` (tb/timing/mutants_order.txt): 6 of 6 caught (window 95, 97, youngest-first,
+circular FIFO, no emit condition, sorter bypassed).
+**No fit**, K 269 and VR_ROW 10 unchanged (no clock of bgonly moves). **No RTL change** (git diff rtl/ empty): the functional
+gates' results are MT2 round 3's on the same RTL. **No console run** (the archived order, override and sort-off logs
+sufficed to place the early drains outside the sorter; a stamped T5 run would time them but not model them without T6).
+The regression (agents/mt3/gates/results.txt): lint, timing T=order and its mutants, timing-harness and its mutants,
+timing T=isp / T=ispq and their mutants, sort, sort-mutants, timing-report (the starting table and the races lists
+unchanged, docs/timing.md 14.5), timing-fit T=ispq (663 s, the same sizes): all PASS; the order and isp gates rerun on
+the final scripts, PASS. The sampled -full gates and the frame gates were not rerun (no RTL change; MT2 round 3's stand).
+The games chart (agents/sim-vs-hw, sim-vs-hw-r8-mt3): byte-identical to MT2's, median 1.689x, 3 of 63 within +-10 %.
+
 ### MQ. Synthesis testing projects (the user runs Quartus)
 
 Per-unit `quartus/timing/<unit>/` harnesses (lib/fp, the ISP lanes, the ISP buffer, the sorter, the pixel pipe stages)
@@ -1875,7 +1909,7 @@ dreamcast-tests owner through `OPEN_ITEMS.md`. Never run from here. Ordered by w
 | **T2** `TM_ISPRAST` | the setup program per kind (strips 19 / 15, perpendicular, modifier triangles of every size, two-volume), the rows rule for thin triangles, hand-off depth; **big edges** (steps of 2^123 and more: any cost?); **a culled closing triangle** (32 or 15?); **the 65th clock of a volume** | `ISP_*`, the row-skip rule, `MV_GAP`; MT1 |
 | **T3** `TM_ISPQ2` | whether cut runs, flags and tile boundaries take entries (the fit says no); `ENT_N`; the 32-rows-of-32x1 pace | MT2 |
 | **T4** `TM_CUT2` | how cutting overlaps the next tile's ISP work (58 of 128 vs 11 of 256) | the row barrier form; MT2 |
-| **T5** `TM_ORDER` + stamps | sorter emit / fill rates; the emit condition; early drains; the sort-off order | sorter rates and condition; MT3 |
+| **T5** `TM_ORDER` + stamps | sorter emit / fill rates; the emit condition; early drains; the sort-off order. **MT3 (2026-12-10, archived logs):** the early drains vanish with the TSP cache bypassed (0x10101) and cost no setup: set-up hits overtaking misses after the sorter [I] (docs/timing.md 14.2); stamp scenes 11 / 18 / 20 / 21 with and without bit 16, beside T6 | sorter rates and condition; the overtaking's reach; MT3, MT4 / MT5 (D15) |
 | **T6** `TM_SETUPK2` (sort off: 0x000 only, never 0x100 / 0x10001) | store size, pinning, replacement, `STORE_KEEP` across entries, fetch cost, crowded lines; PT's 58 | `STORE_N`, replacement; MT4 |
 | **T7** `TM_SPAN2` | ALU products a clock and arbitration; pixel queue depth, unit and position; lineshare | `ALU_NM`, `PXQ_*`; MT5 |
 | **T8** `TM_TEXC` | texture cache line, ways, size, miss latency, flush at STARTRENDER; whether a texture read sees a framebuffer word written earlier in the render (coherence) | cache; MT6 |
@@ -1948,6 +1982,8 @@ dreamcast-tests owner through `OPEN_ITEMS.md`. Never run from here. Ordered by w
 | D13 (new, M13; M12's verifier) | The VRAM-race class (§0 rule 4, §1.6) lets a render the hazard detector flags differ by any amount without failing. M13's sequencer mutant "a 5-word entry read as 6" passes scenegen seed 6 that way (the misread region array reads 20 framebuffer words; 8,041 words differ, all in the race class) and fails seed 18. In the tree the gates now list every race render with its difference count per configuration (frames, frames-full, frames-hw); frames-hw's readback check (M13 round 2) puts a readback after a VRAM-race render in the same class, counted per item and per configuration | as built: the class is reported, never a pass or a fail (the rule unchanged). Options: (a) a pinned expected-race list (`tb/frames/races_expected.txt`: case, render, configuration, the difference count or "equal"), failing when a render enters or leaves the list or its count changes; (b) failing when the number of race renders or of differing race renders of a configuration changes from the last accepted run (cheaper, weaker: a mutant that only changes the amount passes) |
 
 | D14 (MT2; MT2's verifier, round 2; **decided by the owner 2026-12-08: accept (a)-(d)**, the proposal) | MT2 departs from its row in §2, which the owner approved: (a) the fit runs on **three** of the four ispq points: the fourth (32 columns of 1x32, one pixel a run, 476) is, in the RTL, set-up and run-start bound (pace 9008 against 7205 clk a tile; MT4's store, MT5's run start), its runs left are 366 whatever PXQ_RUNS or PXQ_PIX, and with it in the least squares the fit runs to the grid's edge (RUNQ_N 312, sum 10,235); (b) **PXQ_RUNS is not determined**: the three points pin only PXQ_RUNS >= 24 (24 .. 128 tie at 23.46), the RTL keeps 48 on the tie; (c) row items **reported instead of gated**: the ISP bit of seen polygons with one-pixel runs (+5104 / +23753; RTL 5002 / 22752: the TSP's per-run and per-primitive costs, MT4 / MT5) and the spanahead bursts (45-70 runs; RTL -92 .. 49: the RTL's textured pace and run start, MT5-MT7); with (a) and (c), §6's over-fitting check ("3 parameters for 4 points, checked on the 4 other ispq rows and on spanahead") is reduced to the 4 other rows; (d) the runs-left tolerance of 5 runs (§1.5, proposed), which the gated ispq rows need. The verifier confirmed the technical reasons and the numbers (round 2) but cannot accept a change to the approved criteria | accept (a)-(d) for MT2, with the 476 point, PXQ_RUNS's upper value, the one-pixel seen-polygon bits and spanahead **moved to the first milestone whose stage makes them TSP-free** (MT5 for the run start; MT4's store first), where the fit of PXQ_RUNS is re-checked (not re-fitted unless rule 6's "once" is waived). Alternatives: (e) keep MT2 open until MT4 / MT5 land, the row as approved; (f) accept (a)-(c) but gate the runs rows only through the per-scene §1.5 rule (they then fail: the gated rows' 64-tile scenes are 429 .. 513 clk outside the per-scene window at the TSP bit (ispq 1, 2, 6, 7: +429, -513, -487, -481), the write-out's pace, MT7; docs/timing.md 13.8) |
+
+| D15 (MT3; put to the owner 2026-12-10; **decided by the owner 2026-12-10: accept (a)-(d)**, the proposal) | MT3's row gates "order.py on the 23 TM_ORDER scenes: the out-of-order counts 6 / 20 at window 96 (runs 38 / 39) once the early drains are understood". The RTL's order is the window model's exactly (0 / 0). The console's 6 / 20 are (i) 4 / 9 **glitch pixels** (a pixel 116-120 palette writes stale; they move from run to run: [I] the palette RAM's CPU write against the TSP's read, not an order) and (ii) 2 / 11 runs of **early drains** (scenes 11, 18, 20, 21: 2 / 5 / 2 / 2 in every run, deterministic). The archived logs place (ii) outside the sorter (docs/timing.md 14.2): the same window content without them in scenes 3 / 22; none with the TSP cache bypassed (0x10101); no setup cost in an early drain; with the sorter off the background passing the column runs in front of it (479 of 512). [I] set-up hits overtaking misses between the sorter and run start, which needs the store's replacement (T6, MT4) and run start's issue rule (MT5) | accept for MT3: (a) the gate as built: on the 21 scenes without an early drain (24 tiles, runs 38 / 39 / 41) the RTL's out-of-order runs at 96 equal the console's less its glitch pixels (0), and the counts at 92 .. 100 agree within the glitch pixels; (b) glitch pixels excluded (not an order; order.py's own rule); (c) the early drains **reported**, moved to MT4 / MT5 with T5 (stamps) and T6 (the store's replacement), where they become gated once the overtaking is modelled; (d) the emit condition recorded as pinned by the order scenes, the sorter's rates still [G] until T5. Alternatives: (e) keep MT3 open and run T5 now (stamped order scenes 11 / 18 / 20 / 21, with and without bit 16; console time, and T1's stamp design wedged the console twice, so a safer design first): it would time the early drains, not model them without T6; (f) build the overtaking now in the TSP (a set-up hit issued from the SRQ ahead of an older miss), with an unmeasured reach and the RTL's FIFO replacement, which cannot keep scene 11's column 31 through 26 other setups: a mechanism fitted to nothing (rule 6); (g) gate as (a) and also gate the order variant under 0x10101 (the console's order is the window's on every scene with the TSP cache bypassed, one stale pixel aside; a single run) |
 
 **Decided (2026-11-26, delegated by the owner on 2026-11-25: "decide as you see fit; the console is available").**
 These answers replace the proposals in the table where they differ.

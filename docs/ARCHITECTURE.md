@@ -1429,6 +1429,18 @@ rows not used in the fit (565 background, one sprite, 4 and 2 sprite rows) and t
   testbench top it sits beside p2_runq / p2_sort as in p2_core, pushed with the eoe item going into the run queue and
   popped when the eoe item leaves the sorter.
 
+**As built (MT3, docs/timing.md 14; decision D15, accepted 2026-12-10).** No change: the window model is the console's on every
+TM_ORDER scene without an early drain (`make timing T=order`). Of the open points above:
+- **The emit condition is pinned** [M timemeas order]: without it the first drains of a tile are chosen on a window the cutter
+  is still filling (scene 3: 178 runs out of order). That the console chooses on a full window is measured; whether by
+  waiting (this condition) or by back-pressure from the TSP is T5's.
+- **The rates** (one emit, one fill a clock) stay [G]: a sorter at half rate passes every order scene (setup-bound behind it).
+- **The early drains are not the sorter's** [M timemeas order, spansortcfg]: the same window content gives none in scenes 3 /
+  22; they vanish with the TSP cache bypassed (SPAN_SORT_CFG 0x10101); an early drain costs no setup; with the sorter off the
+  background passes the column runs in front of it (scene 18). [I] A run whose primitive is set up starts ahead of older
+  runs whose primitives are being set up, after the sorter (§3.7.1's SRQ / run start; GAP T5, T6; MT4 / MT5).
+- **Sort-off order**: the console's near-raster order is the same overtaking with the sorter off [I]; the RTL keeps raster.
+
 ### 3.7 TSP
 
 #### 3.7.1 `p2_tsp_store`: the set-up store and look-ahead
@@ -1448,6 +1460,10 @@ select.
   pipe's last store read (p2_pp_blend). Replacement among unpinned entries: FIFO [G]; [M] it is not LRU (GAP T6).
 - **Across entries and tiles**: entries are kept [G]. refsw3 clears per entry, which is transparent; the console's
   rule is GAP T6 (§6 `STORE_KEEP`).
+- **Overtaking** [I, MT3: docs/timing.md 14.2; GAP T5 / T6]: on the console a run whose primitive is set up starts ahead of
+  older runs whose primitives are still being set up (the sorter's early drains and the sort-off order), only with the TSP
+  cache in use (SPAN_SORT_CFG bit 16 off). The SRQ here issues in order; its reach and the replacement that keeps the hits
+  (not FIFO, not LRU) are MT4 / MT5's (D15).
 
 **Interfaces.**
 - SRQ in and out.
@@ -2244,7 +2260,7 @@ rule 9, agents/dc_powervr/NOTES.md):
 | `RUNQ_N` | 300; **305** (MT2: fitted once with `PXQ_PIX` on ispq 0 / 8 / 4, docs/timing.md 13.3) | [M] ispq, fitted | MT2 (fit) |
 | flags instead of marker items | flags | [I] ispq fit (§3.5) | T3 |
 | `ENT_N` (`p2_entq`) | 32 | [G] | T3 |
-| sorter emit / fill per clock; emit condition | 1 / 1; full or oldest epoch closed | [G] | T5 |
+| sorter emit / fill per clock; emit condition | 1 / 1; full or oldest epoch closed | rates [G]; a full window at a tile's start [M] (MT3: the order scenes fail without the condition; wait or TSP back-pressure: T5) | T5 |
 | `SRQ_N` | 32 | [G] | T6 |
 | `STORE_N`, replacement, pin extent, `STORE_KEEP` across entries | 16, FIFO, to P10, kept | [M] / [G] | T6 |
 | `ALU_NM`, `ALU_NA`, `L_*` (TSP), arbitration | 4, 4, 1 / 2 / 2 (M9: lengths UNTEX 20, TEX 26, TEX_O 39, +5 for K, +1 for DCalcCtrl 1; none of the sweep reaches 39 / 48 / 64), run start first (a held step) | [I] / [G] | T7, MT4 |

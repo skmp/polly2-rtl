@@ -36,6 +36,11 @@
 #                  scenes they name: each from the stream that has it (`all`, else `cut`: MT2's cut / cutn scenes;
 #                  tm_items.py --keys), cut into TIMING_STAGE_SPLIT (16) items a stream on one queue; the table of those
 #                  scenes (reported)
+#   --stage order (make timing T=order, gate timing-order; MT3)   the palette clock variants tb/timing/order.txt names, each
+#                  live into p2-offline with the palette writes, as the console's log (tm_log.py), then
+#                  tools/timing/gate_order.py: the shading order against the console's archived logs (gated: the window's
+#                  order on the TM_ORDER scenes without an early drain, runs 38 / 39 / 41; reported: the early drains, the
+#                  SPAN_SORT_CFG overrides, the sorter off, the end of render; docs/timing.md 14, PLAN D15)
 #   --stage-mutants <T> (make timing-mutants T=<T>)   tools/gate/mutants.py on tb/timing/mutants_<T>.txt (MT1: each of the
 #                  stage's mechanisms taken away must fail its checks; the probe tools/timing/timing_probe.sh <T>)
 #   --fit-stage <T> (make timing-fit T=<T>)   the stage's fits, once (PLAN 0 rule 6): T=isp: MV_GAP (p2_isp_raster) on
@@ -296,6 +301,31 @@ PYEOF
   done
   note "fit: MV_GAP $best (error $be); the RTL's (rtl/v1/isp/p2_isp_raster.sv): $rtl_gap"
   [ -n "$best" ] && [ "$best" = "$rtl_gap" ] || { GATE_LINES+=("fit: the RTL's MV_GAP $rtl_gap is not the fit's $best: FAIL"); GATE_FAILED=1; }
+  gate_end
+fi
+
+if [ "$mode" = --stage ] && [ "$stage" = order ]; then
+  # MT3 (PLAN MT3, D15; docs/timing.md 14): the palette clock variants, each live into p2-offline with the palette writes
+  # (P2_TIMED_WRITES, tools/timing/tm_order_writes.py), as the console's log (tm_log.py), then tools/timing/gate_order.py on
+  # tb/timing/order.txt: gated the window's order on the TM_ORDER scenes against runs 38 / 39 / 41; reported the early
+  # drains, the SPAN_SORT_CFG overrides' single runs, the sorter off, and each scene's end of render
+  PAL=$P2_ROOT/$TB/palette_writes.txt
+  gate_step palette-writes bash -c "python3 $TM/tm_order_writes.py > '$PAL'"
+  note "$(grep -h 'one every' "$GATE_DIR/palette-writes.log")"
+  OV=$(awk -F'|' '!/^ *#/ && NF >= 6 { gsub(/ /, "", $2); print $2 }' tb/timing/order.txt | sort -u)
+  for v in $OV; do
+    [ -x "$EMIT/tm-$v" ] || { GATE_LINES+=("no emission $EMIT/tm-$v: FAIL"); GATE_FAILED=1; gate_end; }
+    run_item order "$v" 10 "$v" - 'match:^order ' P2_TIMED_WRITES="$PAL"
+  done
+  gate_queue queue "$items"
+  args=()
+  for v in $OV; do
+    gate_step "log-$v" bash -c "python3 $TM/tm_log.py '$L/$v-$v.log' > '$GATE_DIR/$v.log'"
+    args+=("$v=$GATE_DIR/$v.log")
+  done
+  gate_step checks python3 $TM/gate_order.py --spec tb/timing/order.txt "${args[@]}"
+  while IFS= read -r l; do note "$l"; done < <(grep -E '^order: (total|[0-9]+ checks)|FAIL$' "$GATE_DIR/checks.log")
+  note "the checks: build/gate/timing-order/checks.log; the RTL's logs: build/gate/timing-order/<variant>.log"
   gate_end
 fi
 
