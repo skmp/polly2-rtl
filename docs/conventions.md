@@ -731,6 +731,10 @@ other:
   timing-fit T=ispq` fits `RUNQ_N` x `PXQ_PIX` on a grid, then `PXQ_RUNS` at that point (a tie keeps the RTL's) (`fit_variant.sh NAME=value,...`: MV_GAP, RUNQ_N, PXQ_PIX,
   PXQ_RUNS, the packages read from the copy); the probe `timing_probe.sh <group>` serves any stage; `p2_core.sv` is read
   from `$(RTLV1)` (tb/mk/core.mk), so a copy of the tree (a mutant, a fit) can change it.
+  MT3 (`T=order`, docs/timing.md 14): not a gate.txt group; the palette clock variants (tb/timing/order.txt names them) run live
+  with the palette writes and `tools/timing/gate_order.py` judges the shading order through dreamcast-tests' order.py (gated:
+  the window's order on the scenes without an early drain, against runs 38 / 39 / 41; reported: the early drains, the
+  SPAN_SORT_CFG overrides, the sorter off); `timing_probe.sh order` is its mutant probe.
   The text below is the plan as it was.
 - **How to obtain the timemeas scenes (GAP, closed by MT0).** The scenes are console-only code, so the RTL cannot replay them
   unchanged. Two options:

@@ -1,0 +1,19 @@
+# tb/timing/mutants_order.txt: MT3's mutants (make timing-mutants T=order; PLAN 0 rule 5), run by tools/gate/mutants.py;
+# the probe: tools/timing/timing_probe.sh order with the mutant's p2-offline (the order variant live with the palette
+# clock, tools/timing/gate_order.py's gated lines of tb/timing/order.txt). Each takes away a part of the sorter's order
+# mechanism (ARCHITECTURE 3.6; docs/timing.md 14) and must fail the order checks against the console's runs 38 / 39 / 41.
+# The folder is the whole tree (RTLV1), the files relative to it.
+#
+# Format: <id> | <file in rtl/v1> | <original fragment> | <mutated fragment> | <probe> [args] | <what it breaks>
+@dir rtl/v1 RTLV1
+@obj P2OFF_OBJDIR
+@probe order p2-offline-tprobe timing_probe order
+
+window-95 | sort/p2_sort.sv | parameter int WIN = 96 | parameter int WIN = 95 | order | a window of 95 places (order.py: 129 / 246 out of order in runs 38 / 39)
+window-97 | sort/p2_sort.sv | parameter int WIN = 96 | parameter int WIN = 97 | order | a window of 97 places (150 / 276 out of order)
+youngest-first | sort/p2_sort.sv | for (int i = WIN - 1; i >= 0; i--) | for (int i = 0; i < WIN; i++) | order | the drain takes the primitive's youngest run in the window, not its oldest
+circular-fifo | sort/p2_sort.sv | assign kill_v = 1'b0;\n  assign rm_v   = take;\n  assign rm_i   = hnull ? '0 : sel; | assign kill_v = take && !hnull;\n  assign rm_v   = (take && hnull) \|\| (!take && cnt != '0 && hl[0]);\n  assign rm_i   = (hnull \|\| hl[0]) ? '0 : sel; | order | a circular FIFO with holes instead of compaction (485-631 out of order)
+# (offset sort's & ~7 is not here: the order scenes are sprites, one tag each, so the gated scenes cannot tell it; the
+# strips of TM_SORTOFF 39 / 40 can, but only single console runs hold them (reported); make sort-mutants catches it)
+no-emit-condition | sort/p2_sort.sv | assign ok     = !cfg_on \|\| full \|\| closed; | assign ok     = 1'b1; | order | emitting without the emit condition: at a tile's start the first drains are chosen on a window the cutter is still filling (scene 3: 178 out of order)
+sorter-off | p2_core.sv | p2_sort u_sort (.clk, .rst, .cfg_on(span_sort_cfg[0]), | p2_sort u_sort (.clk, .rst, .cfg_on(1'b0), | order | the sorter bypassed whatever SPAN_SORT_CFG says: raster order

@@ -7,6 +7,8 @@
 #                                              group's gated checks name, from the all stream or else the cut one)
 #                                              through that p2-offline under tb/timing/k.txt's VRAM
 #                                              configuration, then tools/timing/gate_timing.py --groups <group>
+#   <object folder>/timing_probe order        MT3: the order variant (live, the palette clock) through that p2-offline,
+#                                              then tools/timing/gate_order.py's gated lines of tb/timing/order.txt
 # The streams are build/timing/streams' (make timing-harness or timing-harness-mutants writes them first).
 set -u
 d=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +20,12 @@ VR_ROW=$(python3 -c "import sys; sys.path.insert(0, '$TM'); import tmlib; print(
 case "$g" in
   cut)  v=cut; sel=$(python3 $TM/tm_items.py $SD/cut.txt --match '^cut' --split 1 | cut -f2) ;;
   wout) v=all; sel=$(python3 $TM/tm_items.py $SD/all.txt --match '^(bgonly 0 0 0 0|wout [0-6] [18] 0 0)$' --split 1 | cut -f2) ;;
+  order) # MT3: the order variant live with the palette writes, gate_order.py's gated lines (tb/timing/order.txt)
+        python3 $TM/tm_order_writes.py > "$d/probe_order_pal.txt" 2>/dev/null || exit 1
+        P2_VR_ROW=$VR_ROW P2_TIMED_WRITES="$d/probe_order_pal.txt" bash $TM/tm_item.sh "$EMIT/tm-order" - 'match:^order ' \
+          "$d/probe_order_run.log" "$d/p2-offline" || exit 1
+        python3 $TM/tm_log.py "$d/probe_order_run.log" > "$d/probe_order.log" || exit 1
+        exec python3 $TM/gate_order.py --spec tb/timing/order.txt --only gate order="$d/probe_order.log" ;;
   *)    # isp (MT1), ispq (MT2), any later stage: the scenes the group's gated checks name (not r<kind>, not fit / fitdiff / fitruns), each
         # from the stream that has it (all, else cut: MT2's cut scenes)
         kf=$d/probe_${g}_keys
