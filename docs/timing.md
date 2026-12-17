@@ -553,6 +553,7 @@ pace.
   (2x8: 44.5 + 4.8) or in part (4x8: +1.5). Every sprite of a row of sprites needs its setup at the first line of
   that row; the store runs dry. "Larger of the two totals" is wrong; the position of the work in the tile matters.
   A clocked model gets this for free; a formula does not.
+- (2026-12-10: T6 / T7 results in section 15; several [I] below are refuted or refined there.)
 - **[I] One store of set-up primitives** serves both: ~11-12 ahead with the sorter on, "the TSP keeps 16" with it
   off (K 9-16 fit). [G] 16 entries, ~4 of them pinned by the primitive being shaded and by those whose runs are
   still queued after run start (3.8), which leaves ~12 for look-ahead. Replacement is not LRU (GAP, T6).
@@ -1826,6 +1827,995 @@ lists unchanged (1,637 run-variable cells, 1,690 expected misses: T11 7, T12 1,6
 console). The games chart (agents/sim-vs-hw, sim-vs-hw-r8-mt3): CSV byte-identical to MT2's, median 1.689x, 3 of 63 within
 +-10 %.
 
+## 15. T7 and T6 on the console (2026-12-10, PLAN D16 (b), before MT4)
+
+Run in dreamcast-tests (5337eee; pvr-tests/timemeas `-DTM_SPAN2`, `-DTM_SETUPK2`; logs timemeas_run44 (T7), run45
+(T6, SPAN_SORT_CFG 0x000), run46 (T6, 0x101); tables_t6t7.txt; timemeas REPORT.md "The setup unit and the store").
+Every scene was run through refsw3-offline first (make emit); T6's geometry checked against t6.py's tags. Three console
+runs, one at a time under the lock, none hung.
+
+### 15.1 T7: what a one-pixel triangle costs, and what of it the run starts share [M]
+
+- 1024 one-pixel triangles, clocks a seen triangle (DCalcCtrl 0 / 1):
+
+  | | opaque | translucent | punch through |
+  |---|---|---|---|
+  | untextured | 39.0 / 44.0 | 40.0 / 40.0 | 45.0 / 49.7 |
+  | 565 (modulate = decal = decal alpha = modulate alpha; 16-bit UV, SupSample, pal8 the same) | 48.1 / 53.1 | 40.1 / 40.1 | 58.0 / 63.3 (SupSample 59.4) |
+  | 565 offset (vertex fog the same) | 64.1 / 69.1 | 40.4 / 42.6 | 74.2 / 79.3 |
+  | bump | 49.1 / 54.1 | 40.1 / 40.1 | 59.4 / 64.3 |
+  | 565 mipmapped bilinear | 48.1 / 53.1 | 40.1 / 40.1 | 59.5 / 64.4 |
+  | sprites untextured / 565 / offset | 39.0 / 48.1 / 64.1 (+5) | 39.6 / 46.4 / 55.7 | 42.4 / 53.7 / 69.8 |
+
+- **Refuted**: (i) planes dropped by the shading instruction (decal costs what modulate costs everywhere); (ii) "the
+  opaque 39 / 48 / 64 / 49 are the lengths of one setup sequence every primitive runs" (D16 (a)'s premise): the same
+  textured and offset triangles cost 40.1 / 40.4 translucent, and DCalcCtrl 1's +5 vanishes there (+2.2 with an offset
+  colour only); a textured setup fits in <= 40 clk, an offset one with DCalcCtrl in ~42.6. What opaque and punch
+  through add per class (+8 textured, +24 offset over translucent quads; punch through +6 / +10 / +10 more, its own
+  +1.5 for mip and +1.3 for SupSample) is on another part of the path [I: the store / issue side, which translucent
+  runs do not go through the same way: they arrive grouped by polygon].
+  **Withdrawn by 15.5 (T7b)**: (ii) is not refuted. The translucent lists here are pre-sorted, where the ISP is the
+  slower side; sorted per pixel the same triangles cost 40 / 49 / 65, +5 with DCalcCtrl.
+- **share2** (a setup a line on lines paced by one-pixel run starts; clocks it takes out of the line, by pacing
+  untextured / 565 / 565 offset): untextured 12.9 / 10.3 / 5.3; 565 14.3 / 13.6 / 7.8; offset 23.1 / 24.0 / 21.8; bump
+  14.5 / 16.9 / 16.8; mip = 565 in every column; DCalcCtrl 1 adds 1.0-2.6 (offset on offset-paced lines: -4.4).
+  - Mip's K part runs beside the shared arithmetic [M] (D16 (a)'s "MipSelect's K beside" confirmed).
+  - DCalcCtrl's +5 is mostly not on the shared arithmetic (1-2.5 of it) [M]: D16 (a)'s "first-vertex pass of the
+    1/w, U and V planes on the shared multipliers" refuted as the whole +5.
+  - Per plane on the shared unit: offset's four ~2.5-3.5 each, U and V ~0.7-1.6 each, the base part 5-13 depending on
+    the pacing run start: not one uniform "~2 a plane" (tim 3.8's [I] refined).
+
+### 15.2 T6: the store, run by run (palette clock) [M]
+
+- **Size 16, all or nothing** (sort off): q + 1 primitives on every line: <= 16 all hit, 17 / 18 / 19 / 21 / 25 all
+  miss (193.0 clk a line at 16, 816.7 at 17). `STORE_N` 16 with no entry lost to pins or the background in this shape.
+- **A miss costs the class's opaque number**: 48.0 a primitive (decal or modulate), 64.0 offset, 53.0 DCalcCtrl 1,
+  48.0 quads; a re-miss 48.8-49.0. tim 3.7 / the README's "44, 19 more the first time" is withdrawn: the 19 is the time
+  before the tile's first pixel (19,954 clk for 1024 sprites; the ISP's), spread over the primitives.
+- **Hits cost ~7 a one-pixel run with up to ~7 primitives a line, ~11.5-14 with 9-16** (sort off, every run a hit), so
+  the crowded-lines cost (3.7) is not store thrash ([I] there refuted); [I] a per-line structure of ~11 entries (the
+  look-ahead's 11.2, lineshare 3.8).
+- **Hits overtake waiting misses, by up to 15 runs**: H (column at x 0) and W (sprite over the right) on every line
+  with k new one-pixel sprites between: W(y) and H(y + 1) are shaded before the last min(k, 15) new sprites of line y
+  (k exactly up to 13, 14-14.6 for H and 15 for W from k 14). So H and W never miss even with 24 new primitives a line
+  (a line = 24 x 48 + ~0); LRU / FIFO / CLOCK without overtaking would miss them from k 15 (17 / 26 misses a line at k
+  15 / 24, console 15 / 24). This is D15's "set-up hits overtaking misses after the sorter" measured with the sorter
+  off; its reach is the store less one: each waiting miss holds an entry [I].
+- **Kept across region array entries** [M consistent]: the second of two tiles (two entries) with the same 4 / 8 / 12
+  columns starts with a line costing a steady line (170.5 against 158), not 12 setups; a setup done ahead across the
+  boundary with equal keys would look the same, so `STORE_KEEP` is consistent, not proven.
+- **Punch through with the sorter off is shaded in two 16-column halves** (x 0-15 of every line, then 16-31): 32 PT
+  columns are 16 a half-line and all hit (20,145 clk against 52,714 opaque). 1024 PT sprites 91,747 against 70,558 (~+20
+  a primitive, sorted the same): PT's 58 has its +10 on the per-primitive path, not in the store.
+- Open: pinning (the slow-W scenes 90-93 did not slow, so the queue did not deepen); the replacement among unpinned
+  entries beyond what the overtaking hides; every fourth line of the sort-off scenes has pairs of runs one write slower /
+  faster in turn (not understood); sorted (0x101) period scenes cost 3-6 a column and line up to 18 a line, 9.2 / 7.3 at
+  20 / 24.
+
+### 15.3 What MT4 can take from it
+
+- The per-class opaque costs (39 / 48 / 64 / 49, +5) are the cost of a store miss (T6: the same in a sort-off miss).
+  ~~not of a setup sequence alone (T7 translucent)~~: 15.5 shows they are the TSP's per-primitive setup in every list
+  (translucent sorted per pixel 40 / 49 / 65 / +5); the pre-sorted translucent 40 is the ISP's.
+- On the shared arithmetic: mip 0, DCalcCtrl ~1-2.5, U / V ~1.5-3, offset ~10-14 over textured.
+- The store: 16 entries, a miss ~48, hits issued ahead of up to 15 waiting misses, kept across entries (consistent);
+  hits are not free (7 / 12-14 by primitives a line).
+
+### 15.4 MT4's second attempt: the MT3 RTL on T6 / T7, and why MT4 stops at D17 (2026-12-10)
+
+The MT3 RTL (no change) on the T6 / T7 emission (dreamcast-tests `make emit`: span2, setupk2, setupk2-sort0; p2-offline
+with the timing tap, VR_ROW 10, the palette clock for T6; span2.py / t6.py on the logs; agents/mt4/t67/rtl):
+
+| | console | MT3 RTL |
+|---|---|---|
+| opaque 1x1 triangle untextured / 565 / offset / bump (DCalcCtrl 0) | 39.04 / 48.07 / 64.07 / 49.08 | 38.45 / 48.35 / 51.56 / 51.36 |
+| DCalcCtrl 1 adds (opaque) | +5.00 | +0.00 |
+| translucent quads, every class | 40.0-40.4 | 62.0-79.3 |
+| punch through untextured / 565 / offset | 45.0 / 58.0 / 74.2 | 47.3 / 58.3 / 63.3 |
+| share2, a setup taken out of an untextured-paced line (untextured / 565 / offset) | 12.9 / 14.3 / 23.1 | 98.2 / 106.7 / 129.7 |
+| T6 period lines, 16 a line / 17 a line (sort off, clk a line) | 193.0 / 816.7 | 149.3 / 705.6 |
+| T6 a miss, palette sprites / offset / DCalcCtrl 1 | 48.0 / 64.0 / 53.0 | 41.6 / 47.6 / 41.6 |
+| T6 hot / cold, new ones of line y shaded after H(y + 1) at k 15 / 24 | 14.1 / 14.6 (no H miss) | 0 / 0 (+145 clk a line at k 15: H, W miss) |
+
+- The RTL's store is already 16 all or nothing (FIFO replacement: the period lines jump at 17, as on the console); it
+  issues in order, so nothing overtakes and H and W miss from k 15.
+- The opaque costs are linear in the planes with three class steps: 39 = 19 + 4 x 5, 48 = 19 + 4 x 7 + 1, 64 = 19 + 4
+  x 11 + 1, bump = 48 + 1, DCalcCtrl + 5. The plane's 4 is ceil(13 / `ALU_NM`) at the RTL's 4 multipliers; the base 19,
+  the textured +1, the bump +1 and DCalcCtrl's +5 have no operation in refsw3's graph and no measured unit (translucent:
+  40 for every class, DCalcCtrl +0; share2: 0.7-3.5 a plane and 1-2.5 of DCalcCtrl's 5 on the shared unit). A mechanism
+  that gives them to the slope tolerance (0.1 clk an object) carries them as sizes fitted on 39 / 48 / 49 / +5, which
+  rule 6 then takes out of the gate.
+- The overtaking reorders runs after the sorter; the order is visible (2.2 item 1: offsKept, tspAlphaStuck, the palette
+  clock) and refsw3 does not reorder, so it cannot be modelled bit-identically without a rule for where it applies.
+- Both are put to the owner as PLAN D17; no RTL change, no gate, no console run in this attempt.
+
+### 15.5 T7b: the per-class cost is the TSP's setup in every list; pre-sorted translucent is ISP-bound [M] (2026-12-10, PLAN D17 (b))
+
+dreamcast-tests c658aa9 (pvr-tests/timemeas `-DTM_T7B`, log timemeas_run47_t7b, table 29 of tables_t6t7.txt, t7b.py,
+REPORT.md "T7b"); one console run of 1 min 17 s, 1152 scenes, no hang; every scene through refsw3-offline first
+(make emit, tm-t7b). Scratch: agents/mt4/t67b.
+
+- **planes2** (T7's planes with SPAN_SORT_CFG 0x10101, and with every polygon's CacheBypass bit under 0x101): every
+  number of T7's planes within 0.1 clk (opaque 39.0 / 48.0 / 64.0 / bump 49.0 / mip 48.0, +5.0; translucent 40.0-40.4;
+  punch through 45 / 58 / 74; sprites alike). **Refuted**: the class cost or DCalcCtrl's +5 on the TSP cache / parameter
+  fetch path.
+- **trk, translucent sorted per pixel** (region entry pre-sort bit 0; every render reports ISP out of cache, the
+  pictures and n 256 / 1024 agree): quads and sprites 40.0 / 49.1 / 65.1 a seen triangle, +5.0 with DCalcCtrl:
+  opaque + 1.0 for every class. The ISP bit falls where opaque's does (60,462 / 65,898 / 75,312 against 60,478 /
+  65,914 / 75,330): the pass is done before the TSP runs, as in opaque. **Refuted**: "the per-class part is where
+  translucent runs do not pay it" (15.1 (ii) withdrawn, 15.3 corrected). The class cost and the +5 are a per-primitive
+  TSP cost that every list pays when the TSP runs alone.
+- **trk, translucent pre-sorted** (as T7 and every other timemeas scene): the ISP bit is 38.9 clk a seen quad (37.0 a
+  seen sprite) after the twin's for every class (76,594 untextured = 565 = offset); K quads that never pass (34.00 each
+  on the ISP, nothing on the TSP) after each seen primitive leave opaque unchanged (the TSP waits for the ISP's pass)
+  but take the TSP's excess off pre-sorted: offset quads 40.4 -> 40.1, with DCalcCtrl 42.6 -> 40.1; sprites 39.6 /
+  46.4 / 55.8 -> 38.0 for every class and DCalcCtrl. So pre-sorted a seen primitive costs the ISP ~40 (quad) / 38
+  (sprite) clk beyond its compare, and the TSP's setup runs beside it, showing only above it: T7's flat 40 is
+  ISP-bound. The TSP's own cycle a pre-sorted sprite, read off the K 0 sprites (19 + 38 + excess): 58.6 / 65.4 / 74.8
+  (DCalcCtrl 59.5 / 69.7 / 76.2), more than the 40 / 49 / 65 the TSP takes alone [I: a per-primitive hand-over on the
+  pre-sorted path].
+- **Where the class cost lives**: in the TSP's per-primitive setup (store miss) sequence, the same in opaque, punch
+  through and translucent; not the cache, not an opaque-only store / issue step. With share2 (15.1): of it, U / V,
+  offset's planes and ~1-2.5 of DCalcCtrl's 5 use the arithmetic run starts share; mip's K and most of DCalcCtrl's +5
+  do not (a step beside or serial to the shared unit). Translucent sorted per pixel adds a flat +1 to every class
+  (a blend-path step [I]); punch through's +6 / +10 / +10 stay its own.
+- **For D17 (a)**: D16 (a)'s premise (one setup sequence, its length by class) holds again. The base 19, textured
+  +1, bump +1 and DCalcCtrl +5 still have no operation in refsw3's graph, so they remain sizes fitted on 39 / 48 / 49
+  / +5 (rule 6: reported); offset 64 (4 a plane), offsets dropped 48 and mip +0 remain predictions, and the fit now
+  also predicts, unfitted: translucent sorted per pixel = opaque + 1 for every class with +5 (one more constant, or a
+  blend-path step), T6's miss costs, and, once the pre-sorted ISP's ~38-40 a seen primitive is modelled (an ISP
+  mechanism, MT1 / MT2 side), the pre-sorted flat 40 for quads, the sprites' 39.6 / 46.4 / 55.8 and the K quads'
+  38.0 / 40.0. The overtaking order question ((a1) / (a2)) is untouched: T7b does not involve the store's issue order.
+- MT3 RTL not run on T7b (translucent quads 62-79 against 40 in 15.4 now read as: the RTL has no pre-sorted ISP cost
+  and no overlap; sorted per pixel the console's 40 / 49 / 65 are the targets).
+
+## 16. MT4: the TSP's setup sequence and its store (2026-12-10)
+
+PLAN MT4 on the structure T6 / T7 / T7b pin (decisions D16 (b), D17 (a) with (a2), D18 (a)); `make timing T=setup`,
+`make timing-fit T=setup`, `make timing-mutants T=setup` (tb/timing/gate.txt group `setup`, tools/timing/gate_setup.py,
+tb/timing/mutants_setup.txt). What the gated list asks and the setup and the store cannot give is decision **D19** (PLAN
+5), put to the owner. Scratch: agents/mt4 (r/: the runs; sim/: the store variants; gates/: the regression).
+
+### 16.1 What the MT3 RTL did
+
+- **Fetch-bound**: p2_tsp_pfetch took one job at a time and paid the response latency twice a primitive (the ISP word,
+  then the last vertex word): 97 % busy on 1x1 quads, 38.5 / 48.4 / 51.6 a seen triangle untextured / textured / offset
+  (console 39.0 / 48.1 / 64.1), the offsets-dropped and bump triangles (24 words) 51.5 (48.1 / 49.1); the setup program
+  itself (20 .. 45 steps) was never the limit, DCalcCtrl +0.
+- **In order**: the SRQ issued its head only, with 2 setup jobs queued at most: no overtaking (T6's hot / cold: 0 of k new
+  sprites shaded after H(y + 1), H and W missing from k 15).
+
+### 16.2 The mechanisms (ARCHITECTURE 3.7.1-3.7.3 As built (MT4))
+
+1. **The plane sequence** (p2_tsp_setup): base `SEQ_BASE` clocks, then one slot of ceil(13 / `ALU_NM`) = 4 clocks a plane
+   the class sets up (5 / 7 / 11; held by run start's use of the ALU), then the textured, bump-map and DCalcCtrl 1 steps;
+   the microprogram (the values) inside it. 39 = 19 + 4 x 5, 48 = 19 + 4 x 7 + 1, 64 = 19 + 4 x 11 + 1, bump 48 + 1,
+   DCalcCtrl + 5; the offset planes dropped take no slot (48); MipSelect's K only in the program (mip +0).
+2. **Two primitives in assembly** (p2_tsp_pfetch): the next job's words are asked for while the last one's come back.
+3. **The store's issue** (p2_tsp_store): a compacting SRQ (32 runs, unchanged); the oldest passed run whose entries are
+   ready leaves first, passing at most `OT_REACH` 15 older runs waiting for their setups (T6's "up to 15"), never past a
+   null / eop / eoe item; a waiting miss holds an entry and the job queue holds one job a store entry; FIFO replacement
+   kept. The reach is pinned by MT3's gate: without it TM_ORDER scene 14 (8 columns and a sprite; a column's drain is ~28
+   runs) has its sprite set up only after column 7's drain, and column 0's second drain, a hit, overtakes the sprite's 30
+   waiting runs (one run out of order where runs 38 / 39 / 41 have none: 5 of `make timing T=order`'s checks fail, with an
+   SRQ of 32, 40, 48 or 56). An SRQ of 64 or 96 kept the order too but moved MT2's gated runs left by +32 (the ISP's last
+   runs leave the run queue 32 places earlier: 472.6 against 436.7), so MT4 keeps the SRQ and limits the reach
+   (agents/mt4/r/order*).
+
+### 16.3 The fits (make timing-fit T=setup, once; PLAN 0 rule 6)
+
+The four sizes with no refsw3 operation, one after another, each on its own T7 scene (planes, run 44: (scene - twin) /
+1024 a seen triangle, the B constant the same on both sides), the least |error| over the grid, p2-offline built from a
+copy of rtl/v1 for every point (725 s at J 6):
+
+| size | grid | fitted on | console | RTL at the fit | error |
+|---|---|---|---|---|---|
+| `SEQ_BASE` | 16 .. 22 | untextured quads (39) | 38.030 | 38.115 | +0.085 |
+| `SEQ_TEX` | 0 .. 3 | 565 quads (48) | 47.062 | 47.125 | +0.062 |
+| `SEQ_BUMP` | 0 .. 3 | bump quads (49) | 48.072 | 48.136 | +0.063 |
+| `SEQ_DCALC` | 3 .. 7 | untextured DCalcCtrl 1 - 0 (+5) | 4.992 | 5.000 | +0.008 |
+
+**19 / 1 / 1 / 5**, the values the RTL has (the gate fails otherwise). The plane slot is not fitted: 4 = ceil(13 /
+`ALU_NM` 4), the multiplier count M9 chose; offset 64 checks it. **K is re-fitted** (PLAN 1.5's rule: a mechanism moved the
+empty tile): the background's setup (39 clk now, fetch-bound ~20 before) is on the empty tile's path, bgonly's TSP bit
+2723 -> 2742, so `make timing-fit` gives K = round(2998.5 - 2742) - 7 = **249** (269 before), VR_ROW 10 again (error +8, as
+MT0); the 0888 / 565 / 888 tiles then 7.5 / 12.5 / 10.5 inside 0 .. 14 (timing-harness). (`make timing-fit` had been broken since
+MT1 added a second fitdiff line to gate.txt: its VR_ROW step now reads group vrrow only, its K step group fit.)
+
+### 16.4 The MT4 gate (make timing T=setup)
+
+The scenes the group names from the `all` (dcalc), `span2` (T7 planes) and `t7b` (trk) emissions, and T6's palette clock
+scenes live (setupk2 with SPAN_SORT_CFG 0 and 0x101), on one queue; then gate_timing.py (new kinds: `per`, a per-object
+cost (A - B) / N from one N, within 0.1 clk an object; `fitper`, a fit's point, reported; keys may be signed sums
+A - B - C + D) and gate_setup.py (T6, the RTL's palette clock at the writes' own period, 12.2408 clk, not counts /
+writes, which counts the clocks before the first write: +0.4 % on scene 7). **61 + 23 checks PASS**, 42 + 81 reported:
+
+| gated | console | RTL |
+|---|---|---|
+| offset quads (modulate, decal, vertex fog, mipmapped, 16-bit UV), DCalcCtrl 0 / 1 | 63.05-63.07 / 68.06-68.08 | 63.13 / 68.13 |
+| offset over textured (the four offset planes) | 16.002 | 16.006 |
+| offset colours 0 (planes dropped) / over textured | 47.07 / 0.006 | 47.13 / 0.009 |
+| textured without a plane (decal, decal alpha, modulate alpha, 16-bit UV, SupSample, pal8), 0 / 1 | 47.06-47.08 / 52.05-52.08 | 47.12-47.13 / 52.12-52.13 |
+| DCalcCtrl 1 - 0: 565, offset, bump, offsets dropped | 5.004 / 5.012 / 4.998 / 4.998 | 5.000 / 5.000 / 4.992 / 4.997 |
+| bump DCalcCtrl 1 | 53.07 | 53.13 |
+| sprites: untextured, 565, decal, offset (0 / 1), and each less its quad | 38.03 .. 68.07; -0.009 .. 0.015 | 38.12 .. 68.13; -0.006 .. 0.000 |
+| mipmapped point / bilinear / trilinear A, slope 512 .. 1024 seen triangles, DCalcCtrl 0 / 1 | 47.99 / 47.97 / 47.98; 52.98 / 53.00 / 52.98 | 48.01 / 47.92 / 47.92; 52.99 / 52.97 / 52.97 |
+| translucent sorted per pixel less opaque, quads and sprites, 3 classes, 0 / 1 | 0.977 .. 1.010 | 1.031 |
+| T6: misses a line with 5 .. 16 a line | 0.00 .. 0.07 | 0.00 |
+| T6: 17 .. 25 a line, clocks a primitive (every run a miss) | 48.01-48.04 | 48.00-48.02 |
+| T6: a further missing column (slope over q 16 .. 24) | 47.96 | 47.98 |
+| T6: a miss, palette sprites / modulate / offset / DCalcCtrl 1 / quads | 48.02 / 48.01 / 63.99 / 53.00 / 48.03 | 48.01 / 48.01 / 64.00 / 52.99 / 48.01 |
+| T6: the second of two tiles' first line, less a steady one (two entries: kept) | +4 .. +15 | +46 / +18 / -19 (< 96) |
+
+Reported (not gated): the fitted numbers in other scenes (dcalc's untextured / 565 slopes, 38.99 / 47.99 against 38.98 /
+47.98); T7's mipmapped planes of one N (47.29 / 47.19 against 47.06 / 47.07: the RTL's TSP waits 84 clk once at the
+render's start for the first mipmapped bilinear texture fill, MT6; the slopes above have no such constant); translucent
+pre-sorted (the ISP's ~38-40 a seen primitive, T7b: an ISP mechanism; RTL 26-80); punch through (PT 58: 59.4 a seen
+triangle against 57.0); T6's hot / cold (16.5), the hit costs (16 a line: 149 against 193 clk a line, run start, MT5) and
+every scene's render clocks sort off and 0x101.
+
+Departures (D19, PLAN 5), each with its number:
+- **look-ahead 11.2** (analyze.py table 23, the ahead scenes): RTL 15 (the 16 entries less the block's) for every N from
+  16; T6 pins the store at 16 usable, so the 11 is [I] a per-line structure of run start's (MT5);
+- **the sprite table** (table 7): 1x1 39.13 a sprite (39.04), more runs or pixels a sprite 0.16-1.4 slower (run start's
+  pitch across triangles, ARCHITECTURE 3.7.5, and the pixel rate: MT5, MT6);
+- **the dcalcs bursts** (table 21): DCalcCtrl's +5 paid in full on 2x8 / 4x8 (console +4.7 / +1.5), the sprites' base 54
+  / 57 against 44.5 / 44.4 (run start: MT5);
+- **T6's overtaking** (16.5).
+
+### 16.5 The overtaking against T6 (reported)
+
+gate_setup.py's hotcold lines (sort off; H at x 0, k new one-pixel sprites, W over the rest of every line): new sprites of
+line y shaded after H(y + 1) / W(y), console against RTL: k 4: 4.0 / 4.0 against 3.1 / 3.0; k 8: 8 / 8 against 4.1 / 3.9;
+k 14: 13.9 / 14.0 against 7.3 / 6.7; k 15 .. 24: 14.1-14.6 / 15.0 against 0 / 0, and from k 15 the RTL's H and W miss
+(misses a line 16 .. 25 against 14.3 .. 22.6). The RTL's look-ahead is in order and a waiting miss holds an entry, so the
+look-ahead stops at the 16th pinned entry and the runs behind it (W(y), H(y + 1)) are not seen; from k 15 FIFO (or LRU)
+evicts H and W while they are unpinned between their lines. A clocked model of the store (agents/mt4/sim/hc*.py; it gives
+the RTL's numbers exactly in its first form) with the variants (the look-ahead blocking, skipping an unallocatable miss,
+or matching every run of a window of 16 .. 32 against the store at once; allocation at look-up or at the setup's end;
+FIFO / LRU) gives either T6's period tables (17 a line all miss) or its hot / cold tables up to k 14 (window 32: exactly
+k), never both, and none keeps H and W from k 16. The console's rule keeps them through 24 single-use primitives a line in
+16 entries while every one of 17 cyclic primitives misses: not a recency rule of these entries alone (T6 15.2 "Open"; D18:
+it needs run start's issue rule, MT5, and T5's stamps). The sort-off order scenes (gate_order.py's reported lines) go from
+0 to 469 runs out of raster order (console 596); the early drains of scenes 11 / 18 / 20 / 21: RTL 0 / 1 / 0 / 0 (console
+2 / 5 / 2 / 2): reported, as D15 put them; MT5.
+
+### 16.6 D14 and D15's items
+
+- **D14** (MT2's departures moved to "the first milestone whose stage makes them TSP-free"): MT4 does not make them
+  TSP-free, so nothing is re-fitted and PXQ_RUNS's upper value stays open (MT5): the 476 point (32 columns of 1x32, one
+  pixel a run) has runs left 374.7 (MT2 366) against 476.1 and a pace of 10,241 clk a tile (MT2 9,008) against 7,205: 32
+  primitives a line against the store's 16, every run a miss of 48 clk and a run start (the console's ~7 clk a run there
+  is T6's hit and run start, MT5); the ISP's bit of seen one-pixel polygons +5,603 / +23,169 (MT3 5,002 / 22,752) against
+  +5,104 / +23,753; the spanahead bursts (runs hidden 4-47 / -93 .. -15 against 20-87) unchanged: run start's pace (MT5,
+  MT6). `make timing-fit T=ispq` re-checks MT2's three-point fit (16.8).
+- **D15** (the early drains, moved to MT4 / MT5): with the overtaking modelled, TM_ORDER scenes 11 / 18 / 20 / 21 give
+  RTL 0 / 1 / 0 / 0 runs out of order against the console's 2 / 5 / 2 / 2 (reported, gate_order.py's early lines), and the
+  sort-off scenes 469 / 2 / 1 against 596 / 8 / 18 out of raster order (MT3's RTL: 0 / 0 / 0). Gating them needs the
+  console's issue rule (16.5) and T5's stamps: MT5.
+
+### 16.7 What the overtaking does to pixels (PLAN D18 (a))
+
+A SHADE pass's runs are pixel-disjoint and the issue never passes a pass's or an entry's last item, so the overtaking
+changes a pixel only through the state the TSP carries in its order (refsw3 refsw_tile.cpp, PixelFlush_tsp): offsKept,
+read by a bump map without the offset bit (its light) and by vertex fog with the offset bit on an untextured polygon
+(FogUnit takes offs.a, offs being offsKept there), and tspAlphaStuck (a pixel with SrcSelect, DstSelect, DstInstr 0 and
+SrcInstr 1 or 4 forces every later pixel's alpha in its tile); and through what a later blend reads of such a pixel. The
+testbenches follow the RTL's order:
+- tsp-setup / tsp-run: each issued run is matched to the oldest equal item it may pass (tsp-run taps the issue in its top:
+  t_iss_*); 115,857 / 37,626 runs issued ahead of an older one in the quick gates, every value equal.
+- tsp-tile: a pixel is matched to its pass's expectation of the same index; a difference counts in the order class when
+  the pixel reads offsKept or the tile's stuck alpha in a reordered pass (or after the RTL's offsKept diverged), or blends
+  over a word such a difference left, and a pass end's state (tspAlphaStuck, offsKept, the buffers' hash) when only such
+  pixels differ; every other difference fails. Quick gate: 5,304,037 pixels shaded out of refsw3's order, **1,247 pixel
+  differences, 147 pass ends and 173 buffer words the order explains, in 7 of 326 cases** (dump_jgr_tree_shadows: two
+  pass ends' offsKept, no pixel; scenegen seeds 59, 109, 118, 180, 183, 197: random bump maps, vertex fog with the offset
+  bit, stuck-alpha blend modes), 0 failures. With `P2_TSP_OVERTAKE` 0 those cases pass outright (gen_109, gen_180 checked).
+  Developing the class found the reader rule refsw3's comment leaves out (vertex fog with the offset bit, untextured).
+- The cells are pinned in **tb/frames/order_expected.txt** (tools/gate/order_expected.py, a step of make tsp-tile, with a
+  selftest; as races_expected.txt): a case that enters or leaves, or whose counts change, fails. Console evidence: the
+  scenegen seeds have none; dump_jgr_tree_shadows has no pixel difference.
+- make frames (p2-offline against refsw3-offline, whole renders): the same scenegen seeds and no other case differ: 59,
+  118, 197 in all five configurations, 109 and 183 under +vramvary (17 renders, 4-273 words); every test page and dump of
+  the subset equal. With `P2_TSP_OVERTAKE` 0 every one of them is equal (agents/mt4/r/ot0frames), so the order alone makes
+  them differ, and tsp-tile classifies the same seeds pixel by pixel. They are pinned in the same list (frames lines);
+  tools/gate/frames_cmp.py puts a listed render, and the renders after it in its case, in their own class, and
+  order_expected.py --gate frames fails a render that enters or leaves the list or whose count changes. frames-hw (the
+  console's archived pages and readbacks): 16.8.
+
+### 16.8 The regression, the starting table, the races lists and the games chart (agents/mt4/gates/results.txt)
+
+On the final RTL (SRQ 32, `OT_REACH` 15, K 249), one gate at a time under the gate lock, J 16 (2026-12-10/11):
+- **Quick gates PASS**: lint, scaffold, fp, isp-edge, isp-depth, isp-setup, refglue-selftest, isp-tile-op, isp-tile, sort,
+  tsp-setup, tsp-run, tsp-tile (1,631 s; 16.7), wout, timing-harness (K 249: the 0888 / 565 / 888 tiles 7.5 / 12.5 / 10.5),
+  `timing T=isp`, `T=ispq` (20 checks; the runs left 440.6 / 434.1 / 434.1 / 434.2 as MT2's), `T=order` (122 checks), `T=setup` (61 + 23), frames-hw
+  (7,726 s: every console archive equal wherever refsw3 is: 237 tests, 185 sets, 786 hw.png frames, 63 vram_out; no
+  order-class cell among them). make frames: the 17 scenegen renders of 16.7 differed (the list did not exist yet); rerun
+  with tb/frames/order_expected.txt: **PASS** (6,077 s; 881 renders a configuration, 0 differ outside the race and order
+  classes, order-expected 17 of 17 listed renders reproduced), and tsp-tile again with its order-expected step: PASS
+  (2,163 s; 7 of 7).
+- **Mutant gates PASS**: timing-mutants T=setup 8 of 8 (store-15 first as a 15-entry store, which hung on the dcalc
+  scenes: job pointers of a non-power-of-two queue; redefined as entry 15 never taken: caught, 380 s), T=order 6 of 6,
+  T=isp, T=ispq, timing-harness-mutants, tsp-setup-mutants (head-before-ready and pfetch-no-swap re-pointed at the new
+  code), tsp-run-mutants, tsp-tile-mutants, sort-mutants, frames-mutants, fp, isp-edge, isp-depth, isp-setup, refglue,
+  isp-tile-op, isp-tile, wout. frames-unit-mutants (~4 h) not rerun.
+- **Fits**: `timing-fit T=setup` PASS (19 / 1 / 1 / 5), `timing-fit T=ispq` PASS (re-check, not re-fit: RUNQ_N 305, PXQ_PIX
+  192, sum 23.46; PXQ_RUNS 48 tied over 24 .. 128 as in MT2), `timing-fit` (MT0: VR_ROW 10, K 249).
+- **The sampled -full gates** were not run: the milestone ends in D19 (PLAN 5), so they run once on the version the owner
+  accepts (rule 10).
+- **The starting table** (make timing-report, 1,344 s; build/timing/report/table.txt): 6,381 scenes, **128 in 0 .. 14** (MT3
+  130), **5,523 slower** (5,337), **686 faster** (870), 44 without a console number: the RTL's TSP was faster than the
+  console's on many small-primitive scenes (offset 51.6 against 64, the fetch-bound textured classes) and now sets up at
+  the console's lengths, while run start, the pixel pipe and the write-out (MT5-MT7) stay slower; K 249 moves every
+  residual by +20. order.py --fit on the RTL's order run as MT3's.
+- **The races lists** unchanged: 1,637 run-variable cells, 1,690 expected misses (T11 7, T12 1,683); 5,492 of 7,319 cells
+  equal to the console.
+- **The games chart** (agents/sim-vs-hw, sim-vs-hw-r8-mt4): 63 scenes, median **1.689x** (MT3 1.689x), **3** within +-10 % (MT3
+  3), total 1.706x (1.707x), min 0.800 max 2.331; against T17's display-off times (62 scenes) median 1.731x, 2 within
+  +-10 % (MT3 the same). Whole frames are bound by run start, the pixel pipe and memory (MT5-MT7), not the setup.
+- **No console run**: T6 / T7 / T7b's archived logs (runs 44-47) sufficed for the fits and the gated values; the
+  order-class cells are synthetic (scenegen) or picture-equal (dump_jgr_tree_shadows), with no console archive to check.
+
+## 17. D19 (c) on the console: part 1, part 2, part 3: the extent rule, the store size, the sorted rows (2026-12-11) [M]
+
+PLAN D19 (c): the probe (dreamcast-tests pvr-tests/timemeas `TM_D19`, d19.py; predictions written before the run in
+agents/mt4/d19/predictions_rev3_head.txt and predictions_rev2_head.txt) on the console, after a clean refsw3-offline
+check (840 T + 456 O renders, every one ending; d19.py --check 99 scenes, 0 bad; SPAN_SORT_CFG only 0 / 0x101 /
+0x10101). Logs dreamcast-tests fit/timemeas_logs/timemeas_run48_d19_part1.log (part 1, complete, 54 s) and
+timemeas_run49_d19_part2_incomplete.log; tables pvr-tests/timemeas/tables_d19.txt; REPORT.md "D19 (c)".
+
+**Part 2, first try (run49), stopped two seconds in** while printing scene 24's rows: the owner had restarted the
+console by mistake at that moment (not a hang). After the power cycle part 2 was run again in slices (main.c `D19_CFG`,
+`D19_SI0` / `D19_SI1`; the slices emit exactly part 2's stream: identical D / O / R lines through refsw3-offline):
+run50-53 = all of SPAN_SORT_CFG 0 (complete, 8-13 s each); run54 = 0x101 ids 1000-1083 **stopped** printing scene
+1016's rows (ids 1000-1015 read); run55 (0x101 ids 1084-1117) was uploaded and never started. Console work stopped
+there (the console needs a power cycle). **After the owner's power cycle** the rest ran in small slices, one at a
+time, each log checked before the next upload: run56 (liveness, cfg 0 ids 0-5 again, 9 s), run57 (part 3, ids 118-150,
+9 s), run58-65 (0x101 ids 1016-1117, 12-13 ids a run, 8 s each), run66-74 (0x10101 ids 2000-2117, 13-14 ids a run,
+7-10 s each); all 19 complete, no stop. Every id of part 2 and part 3 is measured. Results in 17.5-17.7; REPORT.md
+"D19 (c)"; tables pvr-tests/timemeas/tables_d19.txt (log 1 = runs 50-54 + 57-74, read as one log; a summary of
+table H by SPAN_SORT_CFG at its end).
+
+### 17.1 (i) The look-ahead (d19a; sprites ahead = N - (DCalcCtrl 1 - 0) / 5, mean N >= 16)
+
+| cell | 0x101 | 0x10101 | sort off | NA + B / NA + BS (SRQ <= 32) | MT4 RTL |
+|---|---|---|---|---|---|
+| 1x1 bursts (b0 u0-u2, b1 u0) | 10.3-11.3 | 8.9-11.5 | 13.3 (u0) | 11-12 | 9.7-15.7 |
+| b2 u0 (64 block runs) | 6.6 (sd 5.1) | 3.6 | | 3.6 | 12.9 |
+| b3 u0-u3 (248 runs) | 0.6 / 2.2 / 4.9 / 8.9 | 0.05 / 1.0 / 0.1 / 0.03 | | 0 | 20-24 |
+| b0 u4 (1x2) | 9.6 | 9.4 | -13.1 | -8 / -13 | 15.1 |
+| b0 u6 (1x2, two line pairs) | 9.4 (N 20 8.3) | 8.6 (N 20 7.3) | -12.4 | 10.0 / 5.6 (N 20 20 / 11) | 15.2 |
+
+- **Placed**: about 11 single-line primitives set up ahead in every sorted configuration, with or without the TSP
+  cache (the MT4 RTL's 15 is 4 too many; sort off 13.3). With the cache bypassed the run window behaves as SRQ <= 32
+  runs (b2 3.6, b3 0, exactly the prediction).
+- **Refuted**: "the limit is storage only, so the cache changes nothing": with the cache on, b2 and the cut block's
+  later bursts read 2-9 sprites higher than bypassed. And the store knee for multi-line bursts (u4 at N 16, u6 at
+  N 32): sorted, 1x2 bursts never thrash (N 32 still 8-9); sort off they thrash from N 10-12 in u4 and u6 alike.
+- **Open**: NA + B against NA + BS. Sort-off u4's -13.1 is NA + BS's number, but u6 fits neither (sorted N 20 7-8
+  against 20 / 11; sort off no knee shift). What the sorter changes for 1x2 bursts is a sorter / run-start question
+  (MT5), not the store's.
+
+### 17.2 (ii) / (iii) The sprite table and the DCalcCtrl bursts (d19s)
+
+- SP-burst (a per-sprite setup burst; cuts add nothing) **refuted**: 8 cheap-shadow cuts add +22.1 / +31.8 / +57.5
+  (untextured 4x4 / 2x8 / 4x8; 565 +31.0 / +42.2 / +78.0) a sprite, not 0.
+- SP-pitch (the cell becomes run start's pace) **refuted as stated**: its cuts are +27.6 / +22.2 / +88.8, and its "the
+  +5 hides behind the runs" fails: DCalcCtrl adds +9.9 / +11.8 / +6.0 under cuts (no cuts +4.9 / +4.4 / +1.6). The MT4
+  RTL's growth (+8.8 / +10.0 / +7.3) is the console's shape; its cells are too slow without cuts (42.2 / 54.3 / 56.6
+  against 39.8 / 44.7 / 44.3) and its cut costs too high on 4x4 / 2x8 (+40.4 / +44.8).
+- 0x10101 is within 1-3 clocks of 0x101. Sort off every multi-line sprite thrashes: 1x4 153.0, 1x8 305.9 (RTL 156.3 /
+  312.5), and also 4x4 132.0, 2x8 246.7, 4x8 234.4 a sprite where the RTL reads 42.0 / 72.8 / 64.3.
+
+### 17.3 (iv) Hot / cold with H and W elsewhere (family 1, ids 0-23, sort off)
+
+No re-use misses (-0.10 .. +0.08 a line; pos 3, H at x 0 with the new ones last, 0.16-0.23) at k 8-24, per 1 / 2 / 4,
+H anywhere on the line; H and W are shaded before 14-15 waiting first-use runs at every k (the live NA predictions: 0
+and ~15). The MT4 RTL reads 1.1-2.1 misses a line and passes 0-6 on the same scenes: its every-primitive store and
+~k / 2 overtaking are refuted here as on T6 (16.5).
+
+### 17.4 What MT4 can take now, and what is still missing
+
+Usable: look-ahead ~11 (not 15) for one-line primitives, independent of the cache; overtaking up to ~15 waiting
+first-use runs with H / W anywhere on the line; the sprite cells' times, cut costs and DCalcCtrl growth (the measured
+numbers for MT4's gated sprite table and dcalcs bursts, (ii) / (iii); the RTL does not meet them: PLAN D21); from part 2 (17.5): the store keeps a multi-line primitive only when it
+reaches the tile's last line (everything that ends inside the tile misses on every line), survival over 55 setups,
+and K-OWN for the kept offset colour. From part 3 (17.6): E-BOTTOM exactly (kept iff the primitive reaches line 31,
+any start or height), 16 kept entries, one-line primitives take none, a cyclic re-use of n > 16 misses n of n. From
+the sorted rows (17.7): the cost of bypassing the cache by tile time (0x10101 - 0x101: -0.07 .. +1.63 a line); the K-OWN
+pixels are the cache's: with the cache bypassed the console reads exactly as refsw3. (The sorted rows' "no re-use misses
+at 0x101" is a property of the order, not store evidence: 17.7.) Still open: the replacement policy among live
+kept entries (every candidate predicts n of n once ~11 set-ups ahead are pinned), and the exact issue rule beyond the
+overtaking.
+
+### 17.5 Part 2 sort off (runs 50-53) against the hypotheses
+
+| hypothesis / question | console | MT4 RTL | status |
+|---|---|---|---|
+| NA (multi-line primitives kept across their lines) | 1x2 misses on both lines (re-use k / 2 exactly, k 8-24); 1x4 every line (6.00 / 8.73 of 8 / 9); 1x16 on lines 0-15 every line (13.6-16.1 a line), on 16-31 hit (3.3-4.5, the runs' bound); full height never (0.00-0.06) | keeps them all (0.00) | **refuted as stated**: kept only when the primitive reaches line 31 (E-BOTTOM, pinned by part 3: 15 / 15) |
+| the bounding box sets the extent | 1x1 with the box into the next line: 0.00 / -0.23 | 2.1 | refuted (pixels, not the box) |
+| family 6, 12 store hypotheses (lru / fifo / slru / plru / nru / rand x na / nafree) | r = 1.00 (k / 2) + 0.13 on all 34 scenes (residual <= 0.15); probe - matched -0.09 .. +0.16; spread (max - min of 4) median 0.05, max 0.39 | r = k / 2 + 1.6 / 2.1 | **all refuted** at d <= +24 (short 0.72-1.17); the */nafree fit only at d +46.4 .. +48.8 = the 1x2's second line misses. Replacement among live entries: not placed by family 6 (no 1x2 lives past its first line); part 3 family 2: 17.6 |
+| review 3 P1 (a k >= 8 step read as a policy) | one straight line k 2-12, probe = matched | | does not arise |
+| review 3 P2 / P3 (lru / plru, fifo / nru, fifo / rand; the policy under freeing) | | | moot for these scenes; part 3 family 2 (17.6) cannot separate them either: still open |
+| family 2, several hot ones (h 4 / 8, k 4-20) | 0.00-0.06; pass 14-15 | 2.6-9.1 misses a line | kept full-height entries: consistent |
+| family 3, survival (M back after 7-55 setups) | HIT in all 18 scenes | 0.8 a line | consistent with kept-until-the-tile-ends |
+| family 4 pixels, K-SHADE (refsw3) / K-SETUP / K-OWN | W shows line 0's last setter on every line (fine -2 / -3 / -4 / +3 cycling, coarse raw 02 = line 0, 29 / 29 lines, k 4-20, H a setter or not) | +0 / -1 by line pair | **K-OWN decided**; K-SHADE and K-SETUP refuted. refsw3 reads +0:k-1 (the same line): a pixel difference refsw3 must model (D18) |
+| stuck alpha (v 3 / v 9) | W 0 from line 18, H(17) 0x80, 14 zero lines | W 0 from 16, W(16) 0 | refsw3: from 16, H(17) 0, 16 lines: a second refsw3 difference |
+| 0x101 / 0x10101, all 118 scenes | 17.7 | 17.7 | reported (no prediction) |
+
+### 17.6 Part 3 (run57, sort off, ids 118-150)
+
+Offline-checked before the run (refsw3-offline: 33 O renders, "T end", empty stderr; d19.py --check of the
+own-colour build 33 / 33; SPAN_SORT_CFG 0 / 0x101 only). It replaced the review's family 6 part 3, whose questions
+part 2 had made moot; it did not go through a design review.
+
+| question | console | status |
+|---|---|---|
+| family 7: which extents are kept (12 columns 1 x h from line y0, W over the rest; table E, kept = 1 every column re-used without a miss, 0 none) | (y0, h) = (0,32) (1,31) (2,30) (16,16) (24,8) (28,4) (12,20) (8,24), all ending on line 31: kept 0.90-1.16; (0,31) (0,30) (0,16) (8,16) (16,15) (23,8) (0,24), ending on 30 or above: -0.04 .. +0.03 | **E-BOTTOM decided** (15 / 15): kept iff the primitive reaches the tile's last line; a rule by height (1x4 from 28 kept, 1x31 from 0 not) or by start refuted |
+| family 2, h 12-28 full-height hot columns + W (h + 1 kept primitives), k 0 new 1x1s a line | h 12 / 14 / 15: 0.00; h 16 / 17 / 18 / 20 / 24 / 28: 17.01 / 17.94 / 18.95 / 21.00 / 25.02 / 29.00 misses a line (= h + 1: every one, every line) | **16 kept entries** (h 15 + W fit, one more thrashes all); T6's "16 all hit, 17 all miss" confirmed up to 29 |
+| the same with k 2 new 1x1s a line | 0.00 up to h 15, then 17.02 / 18.03 / 19.02 / 21.01 / 25.02 / 29.01 | one-line primitives take no kept entry (they do not reach line 31) |
+| the victim among live kept entries | n of n misses for a cyclic re-use of n = 17-29 | without look-ahead: LRU / FIFO / NRU (clock) give n of n, random 1.9 / 3.7 / 5.9 / 8.9 / 15.3 / 21.4 and tree PLRU 15.4 / 17.8 (n 17 / 18): both would be refuted. With ~11 set-ups ahead pinned (agents/mt4/d19 store_model.py, fam6_search.py ROB_QUICK, 12 settings, rand over 4 seeds) **all six policies predict n of n exactly**: **not decided** (model-relative); the review's undecided pairs (lru / plru, fifo / nru, fifo / rand) stay undecided (the cross-check's pinned-window model, agents/mt4v/d19x pin.py, n 17: 11 ahead and none behind random 5.5 a line, MRU 3.4; 11 ahead + 3 behind random 11.5; 11 ahead + 4 behind, or 15 ahead, every policy 17: so n of n refutes random, MRU and tree PLRU unless ~15 of the 16 are pinned at every eviction, e.g. until shaded, the condition the RTL's pins to P10 supply) |
+
+### 17.7 The sorted rows (0x101: run54 ids 1000-1015 + run58-65; 0x10101: run66-74)
+
+No prediction was made for these (review P4: no model simulates the sorter); read against the MT4 RTL, which clocks
+0x101 and 0x10101 identically. Re-use misses a line from the counter (model-relative when sorted):
+
+| scenes | 0x101 console | 0x10101 console (cache bypassed) | MT4 RTL (both) |
+|---|---|---|---|
+| family 1, hot / cold elsewhere (0-25) | -0.77 .. +0.33 | 0.22-0.51 (1.07 once, id 2009) | 0.29-0.66 |
+| family 2, several hot ones h 4 / 8 (26-35) | -0.09 .. +0.21 | h 4: 0.58-0.98; h 8: 0.68 / 0.93 / 0.98 / 1.44 / 1.83 at k 4 / 7 / 8 / 12 / 16 | 0.82-2.21 |
+| family 3, survival (36-53) | 0.21-0.31 | 0.33-0.43 | 0.31-0.34 |
+| family 5, 1x2 / bbox+1 / 1x4 / 1x16 columns (67-82) | -0.82 .. +0.15; columns 0.00 | 0.00-0.50; columns 0.00 | 0.00-0.66 |
+| family 6 (84-117) | -0.02 .. +0.18 | 0.37-0.58 | 0.64-0.66 (probes) |
+
+- 0x101: the counter reads no misses on what thrashes sort off (1x2, 1x4, 1x16 on lines 0-15), but that is **a
+  property of the order, not of the store** (the independent cross-check, agents/mt4v/d19x): sorted, the sorter shades a
+  multi-line primitive in a few vertical visits (visits sort off / 0x101 / 0x10101: 1x2 2 / 1 / 1, 1x4 4 / 1 / 1, 1x16
+  16 / 2 / 2, full columns and W 29-33 / 3-9 / 3-9), so there is almost no line-to-line re-use to miss; the counter
+  counts first-use runs in raster order and is not meaningful there (its negative values, and 1.07 on scene 2009, are
+  artefacts). The order-free measure is tile time: sort off - 0x101 3.6-13.4 misses a line on the thrash scenes (family
+  6: k / 2 + 0.0-0.3), what the sorted order removes.
+- 0x10101 - 0x101 by tile time: -0.07 .. +1.63 a line (family 2 h 8: 0.62 rising to 1.63 with k): the cost of bypassing
+  the cache. The MT4 RTL (16) sat near the 0x10101 column, i.e. it clocked 0x101 as if the cache were bypassed.
+- **Pixels (table P, family 4): at 0x10101 the console equals refsw3 (and the RTL) exactly**: W is re-set up
+  periodically (k 4: setters of lines 0 / 23; k 8: 0 / 12 / 24; k 14: 0 / 7 / 14 / 21 / 28; k 20: 0 / 5 / 10 / 15 /
+  20 / 25 / 30, the cross-check's decode (the probe's first listing lacked 28 and 0 / 25 / 30); k times the period is 92 /
+  96 / 98 / 100 set-ups: once per sorter window of 96; fine and coarse codes agree 29 / 29). **At 0x101 the console reads K-OWN** (line 0's setter on all 29 lines, as sort
+  off), refsw3 the periodic pattern. So the kept offset colour is the TSP cache's copy of W's set-up; refsw3 behaves as
+  if the cache were bypassed. For D18 / the owner's rule: refsw3 must keep a cached primitive's set-up (offset colour)
+  while the cache is on (0x101 and sort off), and re-set up as now when it is bypassed.
+- Stuck alpha (v 3 / v 9): 0x101 and 0x10101 both read W alpha 0 from line 24, 8 zero lines, H(17) / W(16) 0x80, the
+  same as refsw3 there; only sort off differs (console from 18 / 14 zeros, refsw3 16 / 16).
+
+## 18. MT4 on what D19 (c) pinned: the kept and the transient set-ups (2026-12-11)
+
+PLAN D19 (c) "As decided": MT4 taken up again on the probe's conclusions that the independent cross-check confirmed
+(17; agents/mt4v/d19x): E-BOTTOM, 16 kept entries, one-line primitives take none, the cache bypass's pixels and re-setups,
+the stuck alpha, and the caveats (E-BOTTOM by the line, not by W; the replacement among live kept entries tied once
+~15 of the 16 are pinned at an eviction). Scratch: agents/mt4/d19 (rtl4 .. rtl6, b3: the RTL's runs of the probe),
+agents/mt4/t6n, agents/mt4/gates (results2.txt).
+
+### 18.1 What changed against MT4 as built (16), and why
+
+| part | MT4 as built (16) | now | the probe's numbers that decide it |
+|---|---|---|---|
+| which set-ups the store keeps | every one (16 entries, FIFO among unpinned) | **kept** entries (16) only for a run whose primitive reaches the tile's bottom edge; every other set-up **transient** | family 7 (E-BOTTOM 15 / 15: kept iff the column reaches line 31, any start or height); family 2 (h + W: 0.00 up to 16, h + 1 from 17, with k 2 new ones a line the same: one-line primitives take none); family 1 (H / W anywhere: 0 re-use misses, RTL before 1.1-2.1) |
+| the rule for kept | - | a corner of the primitive at or below the tile's bottom edge (its bottom-most corner's floor(y) past row 31, p2_isp_setup's `bot` from RowRange's corners), carried with the rows (p2_isp_raster `row_bot`) into a bit beside tagA (p2_isp_buf `k_bot`) and to the run (p2_isp_cut `keep`) | family 7: 1x31 from row 0 (its corner at y 31) not kept, 1x4 from 28 (corner at 32) kept: not RowRange's last row (31 for both: the half-row rule), read 1.26 for the 1x31; family 1 per 2 / per 4 (H overdrawn on odd lines, row 31 included, by one-pixel sprites sent later) kept on the console (0.01-0.02 a line): not the final visibility of row 31, which read 0.61 / 0.37 with H passing 0.0 instead of 13.7-14.6; **offspersist** (fit/hw, console = refsw3): a 32x32 quad's upper triangle (last pixel row 30, a corner at (0, 32)) is kept with its strip: a rule by the pixels of row 31 set it up again every line and the reader overtook it (347,924 of 3,993,600 checks differing, refsw3 equal there) |
+| a transient set-up found again | - | only by one of the **last two keys of its volume** looked up (`lt`, two registers a volume) | sort off a 1x2's second line, a 1x16's next line miss every time (families 5 / 6; the nearest such re-use has three or more other keys between); sorted (0x101) the counter reads no misses, but the sorter shades a multi-line primitive in 1-9 vertical visits (the cross-check), so that is the order's doing, not store evidence; d19a b 3 (a sprite cut into 31 runs a line by cheap-shadow sheets, its volumes alternating): one register for both volumes set every run up again, 13,810 clk a tile against the console's 2,097; a register a volume 3,481. The depth 2 is [I]: under offset sort the sorter drains a strip's triangles together, two alternating line by line (a quad's two); with one register a volume each of them was set up again at every run, and the games chart went from 1.689x to 1.863x (sonic_title 1.21x -> 1.88x, menu 1.24x -> 1.59x: whole-frame console times); two give 1.706x (sonic_title 1.21x). No gated check separates 1 and 2 |
+| waiting misses | each held one of the 16 entries | each holds one of **16 transient places** (`P2_TSP_TIDS`) from its look-up to its runs' last read; a kept miss a kept entry as before | T6 hot / cold: k new ones shaded after H(y + 1) / W(y) = k up to 14, 14.1-14.6 / 15.0 from 15 (RTL before ~k / 2, and H / W missed from k 15); family 1: H / W passed 13.7-15.8 (16 = the reach of 15 + the run shaded; OT_REACH unchanged) |
+| set-ups done ahead | as many as entries free (15) | **12 transient rows** (`P2_TSP_TROWS`) hold the words; a row is bound to a place when p2_tsp_pfetch takes its job | d19a 0x101 b 0-1 u 0-2 (N >= 16): the median 10.90 sprites ahead (REPORT table 23: 11.2; "about 11 or 12 set-up primitives ahead", "more than about 12 different triangles on a line"). 12 is REPORT's stated depth, not fitted on the gated cells (PLAN 0 rule 6): the gate checks it (RTL 11.21) |
+| SPAN_SORT_CFG bit 16 (the TSP cache bypassed) | not modelled (0x10101 clocked as 0x101) | **no kept entries** (every set-up transient) | 0x10101: W set up again once a sorter window (k x period 92-100 set-ups), its readers' pixels refsw3's sorter order exactly (table P); family 2 h 8 0.7-1.8 misses a line more than 0x101 |
+| replacement among unpinned kept entries | FIFO | FIFO (unchanged) | part 3's n of n (n 17-29) is given by every policy once ~15 of the 16 are pinned at each eviction (the cross-check's pinned-window model); the RTL's pins last to P10 |
+| the overtaking | the oldest ready passed run, at most `OT_REACH` 15 waiting runs passed, never a boundary item | unchanged; after MT4's verifier a run that reads or loads offsKept never passes a waiting run (`P2_TSP_OT_ORDER`, a stop-gap [G]) | T6 / D19 hot / cold (above); the order class: D19 family 4's readers sort off / 0x101 read K-OWN on the console, which no order gives: the RTL keeps refsw3's (18.3, D20 (1)) |
+| the job queue | one a store entry (16) | one a place (32: never full); its pointers wrap at the queue's length (2026-12-12: the tids-8 mutant's 24 places hung p2-offline with free-running 5-bit pointers; the same logic at 32) | - |
+
+The store's RAMs grow from 16 to 28 entries (16 kept + 12 transient rows; the die: ARCHITECTURE 3.12 MT4 rework). The
+kept / transient split needs no table of its own in refsw3's sense: refsw3's fpuCache (32, direct-mapped by the
+parameter offset, cleared at every region array entry) is a functional cache only and has neither.
+
+### 18.2 The gate (make timing T=setup)
+
+The group's scenes and T6's as before (16.4), and now the D19 probe's: d19t (a stream: the look-ahead d19a and the sprite
+cells d19s) and d19o (live, the palette clock, one item a SPAN_SORT_CFG), checked by tools/timing/gate_d19.py against the
+console's archived logs (runs 48, 50-54, 57-74) through dreamcast-tests' d19.py (the same geometry, runs and counters on
+both sides). **310 checks PASS** (gate.txt 61, T6 37, D19 212: after MT4's verifier the kept offset colour's readers sort
+off / 0x101 against refsw3, 28 more, and the bypass's passed counts at 0x10101, 65 more), 405 reported (42 + 67 + 296); 6-25 min at J 16 (2026-12-13, with the bypass check: wall 1,446 s, CPU 21,586 s, utilisation 93 %).
+
+| gated item (PLAN MT4 / D19) | console | RTL now | RTL before (16) |
+|---|---|---|---|
+| (i) look-ahead: d19a 0x101, blocks b 0 / 1, bursts u 0-2, N >= 16, median of 30 cells | 10.90 | 11.21 | ~15 |
+| (iv) T6 hot / cold, new ones shaded after H(y + 1) / W(y), k 1-14 | 1.0-13.9 / 1.0-14.0 | k / k | ~k / 2 |
+| (iv) the same, k 15-24 | 14.1-14.6 / 15.0 | 15.0 / 15.0 | 0 / 0 |
+| (iv) T6 hot / cold: misses a line (H and W never) | <= k | k (+0.00-0.03) | 16-25 from k 15 |
+| (iv) D19 family 1 (H / W anywhere, per 1 / 2 / 4): re-use misses a line; H / W passed | -0.07-0.13; 13.7-15.8 | 0.11-0.20; 14.9-15.0 | 0.36-2.12; 0-6 |
+| E-BOTTOM (family 7, 15 scenes): kept | 15 / 15 as E-BOTTOM | 15 / 15 the same side (kept 1.26-1.37 / -0.02-0.00 against 0.90-1.16 / -0.04-0.03) | every column kept |
+| 16 kept entries (family 2, h 4-28, k 0 / 2-20): re-use misses a line | 0.00-0.06; 17.01-29.01 | 0.00-0.68; 17.15-29.16 | 2.6-9.1 (h 4 / 8) |
+| survival (family 3, M back after 7-55 set-ups) | -0.01-0.09 | 0.17-0.18 | 0.8 |
+| extent (family 5: 1x2, bbox + 1, 1x16, 1x4) | 0.00-12.01 | 0.20-12.22 (each within 0.6) | 0.00-14.13 (the columns all kept) |
+| T6 period tables, miss costs, re-miss, kept across entries (16.4) | as 16.4 | as 16.4 (16 a line 0.00, 17-25 48.00-48.02 a primitive) | the same |
+| the order's pixels: the stuck alpha (v 3 / 9) sort off / 0x101 / 0x10101 | from line 18 (14 zero lines) / 24 (8) / 24 (8) | the same, all six | 16 (16) sort off (refsw3's) |
+| the order's pixels: family 4's readers with the cache bypassed (0x10101, 14 scenes x 29 lines) | refsw3's sorter order | 29 / 29 lines each | 29 / 29 (no overtaking was in-order there by chance: none of its hits overtook) |
+| SPAN_SORT_CFG bit 16: the re-used primitives' passed counts with the cache bypassed (0x10101, families 1, 2, 3, 5: 65 scenes) | 0.0-1.0 (no hit overtakes a miss) | 0.0 on all (within 1.5) | 0x10101 clocked as 0x101 (9.8-14.0) |
+| the order's pixels: family 4's readers sort off / 0x101 (28 scenes x 29 lines), against refsw3 4f3efe15 (the console's K-OWN: D20 (1)) | K-OWN (line 0's setter) | refsw3's, 29 / 29 lines each (`P2_TSP_OT_ORDER`) | its own clocked order (equal to neither; reported) |
+
+(Every number above is the final rule's, a corner at the bottom edge; the first rework read the pixels of row 31 and gave
+the same D19 / T6 numbers, but failed offspersist: 18.5.)
+
+Tolerances: re-use misses 0.75 a line for families 1 / 2 (d19.py's counter reads a line longer than its runs' bound as
+misses: the RTL's set-ups wait ~3.7 clk for every hit's run start on the shared ALU, +0.6 at h 8: run start, MT5), 0.5 /
+0.6 for families 3 / 5, H / W passed 1.5, the look-ahead 1.0 (the RTL's 565 block is about four times slower than the
+console's, its texture path, MT6, so single cells move by several sprites between successive N: the median, not the
+mean). E-BOTTOM is gated as the side of 0.5 (the kept value itself is the hits' pace: run start, MT5).
+
+Reported, and **not met** (PLAN D21, for the owner: the probe pins them and does not place them outside MT4's stage;
+the round before this one moved them to MT5 without a decision): (ii) **the sprite table** (d19s): 1x1 39.1 / 48.1 a sprite (console 39.0 / 48.1); sort off every multi-line
+sprite now thrashes as on the console (untextured 1x4 156.3, 4x4 142.8, 2x8 253.4, 4x8 252.5 against 153.0, 132.0,
+246.7, 234.4; before 156 / 42 / 73 / 64); sorted the cells with more runs are still slower (4x4 / 2x8 / 4x8 42.2 / 57.7 /
+56.6 against 39.8 / 44.7 / 44.3) and the cheap-shadow cuts cost more (+40.4 / +41.4 / +74.2 against +22.1 / +31.8 /
++57.5) [I: the setup's and run start's shares of the shared ALU, run start's pitch: D21]. (iii) **the dcalcs bursts**:
+DCalcCtrl 1 adds +5.47 / +5.00 on 2x8 / 4x8 against +4.42 / +1.56: the +5 does not hide behind the runs while run start
+holds the ALU the setup needs [I, D21]. The look-ahead's other cells: b 2 (eight block primitives in use on line 23) 0x10101 3.0-3.6
+on the console, RTL 11.3-11.7 (the RTL holds one row for the block, the console about eight: the sorter / run-start
+question 17.1 left open; D21); b 3 (the cut block, run-start paced) console 0.05-8.9, RTL 1.6-25 (the RTL's cut block is
+~1,400 clk a tile slower, so the burst's set-ups hide behind it; D21); sort off (cfg 2) u 4 / u 6 (1x2
+bursts) thrash on both sides (-13 / -10 against -4.4, the RTL's cells noisy by its texture path). The hits' pace (T6, q
+hits a line: the RTL 144.1 clk a line at q 15 against the console's 193.0, faster; D17 (a)'s crowded lines, reported). The sorted rows of every family (0x101 / 0x10101): 0x101 re-use 0.17-0.45
+against -0.82-0.33, line clocks within 0-25 clk; the bypass's re-setups (0x10101) 0.2-1.8 a line on both sides.
+
+### 18.3 The order's pixels against the console (PLAN D18 (a); D20)
+
+The probe's pixel scenes are the only console evidence on the order-dependent cells (tb/frames/order_expected.txt's
+cells are scenegen seeds, 16.7). Against them (after MT4's verifier, 2026-12-12; 18.6):
+- **the stuck alpha** (family 4 v 3 / 9: a pixel with SrcSelect, DstSelect, DstInstr 0 and SrcInstr 1 / 4 on line 16
+  forces every later pixel's alpha): sort off the console's W turns 0 from line 18 (14 zero lines), refsw3's from 16; the
+  RTL shades in the console's order and reads **18 / 14 exactly** (the overtaking passes the setter's run with H(17)
+  and W(16..17), as the console does). Sorted (0x101 / 0x10101) all three read 24 / 8. Gated against the console
+  (gate_d19.py pixels, every configuration). The RTL differs from refsw3 here only through the order (PLAN D18 (a)), and
+  refsw3 has to take the clocked order to match (D18 (b), PLAN D20 (2)). The remaining order cells of
+  tb/frames/order_expected.txt (scenegen seed 149: tsp-tile 185 pixels, frames 57-104 words a configuration) are this
+  kind only (a variant that also held the stuck-alpha setter in order left 30 of 185, all stuck alpha: a run that passes
+  the waiting setter, or that it passes, changes later pixels' alpha).
+- **the kept offset colour's readers** (family 4 v 0 / 1 / 5 / 7 / 8): with the cache bypassed (0x10101) the console
+  reads refsw3's sorter order, and so does the RTL (29 / 29 lines in all 14 scenes; gated against the console). Since
+  the order class (below) a reader never overtakes, so the readers no longer show whether bit 16 is honoured: with it
+  ignored (mutant bypass-ignored) they stayed equal and the mutant survived timing-mutants T=setup (2026-12-13, 15 of
+  16). What shows bit 16 is the overtaking itself: with the cache bypassed no re-used primitive hits, so none passes a
+  waiting miss, and the console's passed counts are 0 (families 1, 2, 3, 5 at 0x10101; 10-14 at 0x101). gate_d19.py
+  gates them (65 checks, within 1.5; the RTL 0.0 on all, the console 0.0-1.0) and the probe runs those scenes: the
+  mutant fails all 65 (passed 9.8-14.0). Sort off and 0x101 the console reads **K-OWN**, line 0's setter on all 29 lines, the TSP
+  cache's copy of W's set-up: no shading order gives it. MT4's first rework read them in its own clocked order (sort off
+  one line's setter a line, k 8 "-1:0" on 29 / 29; 0x101 3-21 of 29 lines equal to the console), equal to neither refsw3
+  nor the console: the verifier's point 2. Now a run that reads or loads offsKept never overtakes (`P2_TSP_OT_ORDER`,
+  ARCHITECTURE 3.7.1 "Order class"), so those runs keep the sorter's order and the RTL's readers are refsw3's on every
+  line of all 28 scenes (gated against refsw3 4f3efe15: tb/timing/d19_refsw3_readers.txt, written from refsw3-offline's
+  run of the same emission). The console's K-OWN stays a refsw3 difference: PLAN D20 (1) (refsw3 first, then the RTL
+  with the pin, and the class dropped).
+
+### 18.4 D14 and D15's items
+
+- **D14** (to the first milestone whose stage makes them TSP-free): the rework leaves them where 16.6 put them. The 476
+  point (32 columns of 1x32, one pixel a run) has 32 full-height primitives a line, all kept and twice the 16 kept entries,
+  so every run is still a miss of 48 clk: runs left 374.7 (MT4 as built 374.7) against 476.1, pace 10,241 clk a tile
+  against 7,205; the ISP's bit of seen one-pixel polygons +5,603 / +23,169 against +5,104 / +23,753 (unchanged); the
+  spanahead bursts as before (run start's pace). Not TSP-free: nothing re-fitted, PXQ_RUNS's upper value open (MT5);
+  `make timing-fit T=ispq` re-checked MT2's three-point fit (18.5: RUNQ_N 305, PXQ_PIX 192, PXQ_RUNS 48 tied as before).
+- **D15** (the early drains, TM_ORDER scenes 11 / 18 / 20 / 21): RTL 0 / 1 / 0 / 0 runs against the console's 2 / 5 / 2 /
+  2 (MT4 as built the same): the drains are not of the store's making in the RTL's model (the columns of scenes 11 / 20 /
+  21 reach the tile's bottom, kept; the overtaking passes only waiting misses). Reported, as before; MT5 (run start's issue
+  rule, T5's stamps). The sort-off order scenes: 475 / 2 / 1 runs out of raster order (MT4 as built 469 / 2 / 1; console
+  596 / 8 / 18).
+
+### 18.5 The regression (agents/mt4/gates/results2.txt)
+
+(The round before the verifier; superseded by 18.6's regression on the current RTL: the order class changed the
+offset-textured runs' order, frames-unit-mutants had not run, and the quick gates were not re-run after 2026-12-12's
+changes.) On the reworked RTL (K 249), one gate at a time, J 16 (2026-12-11/12):
+- **The order lists** (phases A1-A3): the first rework (kept by the pixels of row 31, one last key for both volumes) failed
+  tsp-tile (the per-volume register shared a place re-taken by the other volume's key: an assertion in 6 cases) and
+  frames-hw (**offspersist**, console = refsw3: the reader overtook a strip set up again every line, 347,924 of 3,993,600
+  checks); the rule became a corner at the bottom edge with the place's key checked; one last key a volume then set strips
+  up again at every run (games chart 1.863x, sonic_title 1.88x), so two. tb/frames/order_expected.txt re-written (14
+  tsp-tile cases, 30 frames renders).
+- **Quick gates PASS** (phase B): lint, scaffold, fp, isp-edge, isp-depth, isp-setup, refglue-selftest, isp-tile-op,
+  isp-tile, sort, tsp-setup, tsp-run, tsp-tile (778 s), wout, timing-harness, `timing T=isp`, `T=ispq`, `T=order`,
+  `T=setup` (217 checks), frames-hw (3,786 s; every console archive equal wherever refsw3 is), frames (6,570 s; 0 differ
+  outside the race and order classes).
+- **Two fixes on 2026-12-12**, found by the mutant gates: (1) the store's job queue pointers wrapped at 32 while the queue
+  is N + TIDS long: the tids-8 mutant (24) hung p2-offline on the dcalc scenes (the stop at 13 / 14 of the interrupted
+  run); the pointers now wrap at the queue's length, the same logic at the built 32 (lint, tsp-setup, tsp-run and `timing
+  T=setup` re-run: PASS, 217 checks, 818 s); (2) tsp-setup-mutants failed on fragments the rework had left stale
+  (head-before-ready gone, victim-pinned survived: the testbench's runs reached line 31 one time in 32, so the kept entries
+  never filled); head-before-ready re-pointed at `f_rdy`, half the testbench's runs on line 31 (console set 10,604 store
+  hits, was 3,483), and the testbench's issue match compares rm too (two runs alike but for rm: the overtaking's match had
+  taken the wrong one, a testbench fault): tsp-setup PASS, 12 of 12 caught.
+- **Mutant gates PASS** (phase C): timing-mutants T=setup **14 of 14** (758 s), T=order, T=isp, T=ispq,
+  timing-harness-mutants, tsp-setup-mutants (above), tsp-run-mutants, tsp-tile-mutants, sort-mutants, frames-mutants, fp,
+  isp-edge, isp-depth, isp-setup, refglue, isp-tile-op, isp-tile, wout. frames-unit-mutants (~4 h) not rerun.
+- **Fits re-checked** (phase D): `timing-fit T=setup` 19 / 1 / 1 / 5 (errors 0.085 / 0.062 / 0.063 / 0.008 a primitive);
+  `timing-fit T=ispq` RUNQ_N 305, PXQ_PIX 192 (sum 23.46), PXQ_RUNS 48 tied over 24 .. 128 (D14: not TSP-free, 18.4);
+  `timing-fit` VR_ROW 10, K 249 (tb/timing/k.txt unchanged).
+- **The starting table** (make timing-report, 2,117 s; build/timing/report/table.txt): 6,381 scenes, **127 in 0 .. 14** (MT4
+  as built 128, MT3 130), 5,528 slower (5,523), 682 faster (686), 44 without a console number. order.py --fit on the RTL's
+  order run: all 1069 / 600 / 279 / 1 / 319 / 569 / 834.
+- **The races lists** unchanged: 1,637 run-variable cells, 1,690 expected misses (T11 7, T12 1,683), 39 probes; 5,492 of
+  7,319 cells equal to the console (PASS).
+- **The sampled -full gates** (phase E, once, isp-tile-full first): isp-tile-full seed 121201 PASS (5,318 s: phase-halt 885
+  items, every one of 297 families; free-running 723), sort-full 121202 PASS (916 s, 2,037 of 5,170 items), tsp-run-full
+  121203 PASS (218 s, all 216 items: every console reading the RTL's), tsp-tile-full 121204 PASS (5,451 s, 298 tile items,
+  297 of 297 families; the order class: 10 cases, 201 pixel differences all in scenegen seed 180 (listed), 94 pass ends'
+  offsKept in eight game dumps with no pixel or memory word differing), frames-full 121205 PASS (5,162 s, 522 items: 0
+  renders differ, order-expected 0, races-expected 14 of 14), frames-hw-full 121206 PASS (5,150 s, 399 items: png-base 208 game frames, test-base 112 with regions console = RTL 192,010 of 192,010, vout 26, z 2; 0 failures).
+- **The games chart** (agents/sim-vs-hw, sim-vs-hw-r8-mt4; the as built chart moved to asbuilt/): 63 scenes, median
+  **1.706x** (MT4 as built 1.689x, MT3 1.689x), **3** within +-10 % (rez_intro, logo, psy2_boot: MT3's three), total 1.734x,
+  min 0.794 max 2.417; against T17's display-off times (62 scenes) median 1.798x, 2 within +-10 % (as built 1.731x, 2).
+  The rise is transient set-ups (primitives that end inside their tile are set up again at their next use apart from the
+  last two keys of their volume: menu, menu2, doa2_kasumi, looney_* +6-13 % TSP clocks), which whole-frame times cannot place;
+  whole frames stay run-start, pixel and memory bound (MT5-MT7).
+- **Console**: no run in this round (the probe's archived runs 48, 50-54, 56-74 decide every gated D19 number).
+
+### 18.6 After MT4's verifier (2026-12-12 evening; agents/mt4/gates/results3.txt)
+
+The verifier rejected the round (18.1-18.5) on six points; what changed:
+1. **(ii), (iii), the block look-ahead cells** had been moved to MT5 under D19 "As decided" without an owner decision. The
+   move is withdrawn; they are a new decision, **PLAN D21** (proposal and alternatives, status blocked): the probe pins
+   them (17.2, 17.4: SP-pitch refuted, the RTL's DCalcCtrl growth the console's shape), the RTL misses them (18.2), and
+   the cause [I] sits between the setup's share of the shared ALU (MT4's; share2 is D17 (a)'s "reported") and run start's
+   per-run cost (MT5's). The hits' pace (D17 (a)'s crowded lines, reported) is the other way round from the last text:
+   the RTL is faster (144.1 against 193.0 clk a line at q 15).
+2. **The kept offset colour's readers** sort off / 0x101 were in the RTL's own clocked order, equal to neither refsw3 nor
+   the console's K-OWN. Now a run that reads or loads offsKept never passes a waiting run (`P2_TSP_OT_ORDER`; a header bit a
+   store row; ARCHITECTURE 3.7.1 "Order class"): those runs keep the sorter's order, the readers are refsw3's on every line
+   (28 scenes x 29 lines, gated against refsw3: tb/timing/d19_refsw3_readers.txt from refsw3-offline 4f3efe15's run of the
+   same emission), the console's K-OWN stays D20 (1). Every other gated number is unchanged (the 28 new checks
+   added); the stuck alpha still the console's. tb/frames/order_expected.txt: 1 tsp-tile case and 5 frames renders left,
+   all scenegen seed 149's stuck alpha (14 cases and 30 renders before: every offsKept cell gone).
+3. **The regression** is re-run in full on this RTL (below), frames-unit-mutants included.
+4. **The mutant probe** (tools/timing/timing_probe.sh setup) now also runs D19 family 4 with SPAN_SORT_CFG 0x101 and 0x10101
+   (the readers, the stuck alpha) and families 1, 2, 3, 5 with 0x10101; two mutants added: bypass-ignored (bit 16 ignored)
+   and ot-order-off (the class off). With the class in, the readers alone did not catch bypass-ignored (it survived the
+   first run, 15 of 16); the gated passed counts at 0x10101 (18.2, 18.3: 65 checks, 212 D19 checks in all) do: alone
+   280 s, 65 of 65 failed, the control 212 PASS (agents/mt4/mutchk/bypass_keep.log).
+5. **Comments and docs**: `keep`'s rule in p2_pkg.sv, p2_tsp_store.sv and p2_tsp_pkg.sv (a corner at or below y = 32, not
+   the pixels of row 31), the unit testbenches' stand-in for it (tsp-setup, tsp-tile), gate_d19.py's docstring (bit 16
+   modelled and gated), 18.3 (why the bypassed readers match, and the mutant that shows it), 17.4 / 17.7 and dreamcast-tests
+   REPORT / tables_d19 (4350e0a: the setter lists at 0x10101, once per sorter window of 96; "0x101 no re-use misses" a
+   property of the order, not store evidence), 17.6 (the cross-check's pinned-window model of the replacement).
+6. Reported, not pinned (the verifier's point 6): the second last-key register a volume (LTN 2, [I] from the games chart)
+   and the replacement among live kept entries (FIFO): no gated check separates either from its alternative.
+
+**The regression** (agents/mt4/gates/chain3.sh, chain3b.sh; results3.txt, logs r3_*.log; J 16, one gate at a time,
+2026-12-12 20:08 to 2026-12-13 21:05). Quick gates: lint, scaffold, fp, isp-edge, isp-depth, isp-setup,
+refglue-selftest, isp-tile-op, isp-tile, sort, tsp-setup, tsp-run, tsp-tile (order-expected re-written first: 13 cases
+left the list), wout, timing-harness, timing T=isp / T=ispq / T=order / T=setup, frames-hw (237 tests, 185 sets, 786
+hw.png frames, 63 vram_out: 0 differ; wall 8,175 s, CPU 119,365 s): **PASS**. frames: every case equal in all five
+configurations (338 cases, 881 renders a configuration, 0 differ, VRAM-race 15 in their own class; order-expected 5
+cases, races-expected 75 race renders, both PASS), but the gate FAILED on one timeout: ispcache vary (P2_VRAMVARY=7)
+hit FRAMES_TIMEOUT 7,200 s at render 7 of 8 under the full queue (wall 16,462 s, CPU 249,951 s). Re-run alone with
+FRAMES_TIMEOUT=43200 (agents/mt4/gates/rerun/ispcache_vary.log): 7,335 s, 8 renders, 8 equal, **PASS**. The case is
+ISP-bound (isp within 0.2 % of tsp in every render; render 7 93.0 M clocks with the VRAM varied), and this round changed
+no ISP RTL. Mutant gates: timing-mutants T=order / isp / ispq, timing-harness-, tsp-setup-, tsp-run-, tsp-tile-, sort-,
+frames-, fp-, isp-edge-, isp-depth-, isp-setup-, refglue-, isp-tile-op-, isp-tile-, wout-mutants: **PASS**;
+**frames-unit-mutants** (never run in MT4's earlier rounds): **PASS**, 141 of 165 caught by the frame subset, 24 only by
+their unit gates (each with its reason in tb/frames/unit_mutant_reasons.txt), wall 27,818 s, CPU 351,991 s;
+timing-mutants T=setup: 15 of 16 at first, **bypass-ignored survived** (with the order class the readers no longer see
+bit 16). Fixed by the bypass check (18.2, 18.3), then (chain3b) timing T=setup again **PASS** (310 checks: 61 + 37 + 212; wall 1,446 s) and timing-mutants T=setup **PASS, 16 of 16 caught** (wall 4,015 s, CPU 89,609 s). Fits (re-checked, nothing re-fitted): timing-fit
+T=setup SEQ_BASE 19 / TEX 1 / BUMP 1 / DCALC 5 (248 s), T=ispq RUNQ_N 305 / PXQ_PIX 192 / PXQ_RUNS 48 (1,465 s),
+timing-fit VR_ROW 10 / K 249 (tb/timing/k.txt byte-identical): **PASS**. timing-report: **PASS**. In the starting table
+every kind's counts are unchanged (77 kinds); five medians move a little, all offset / texture-heavy kinds (allfs -1136.5
+-> -1229.5, tsp -649.0 -> -662.5, spanshad -98409 -> -99529, offs2 -54154.5 -> -54176.5, spanfmt -82310.5 -> -82319.5).
+The races lists are unchanged: 1637 run-variable cells, 1690 expected misses, 5492 of 7319 cells equal to the console.
+**Sampled -full gates** (fresh seeds, isp-tile-full first): isp-tile-full 121211 **PASS** (phase-halt 2,890 items,
+free-running 3,154, every family touched by phase-halt, 0 failures; wall 5,421 s, CPU 84,815 s); sort-full 121212
+**PASS** (wall 936 s, CPU 14,311 s); tsp-run-full 121213 **PASS** (65 s); tsp-tile-full 121214 **PASS** (298 items,
+10.1 G checks, 0 failures, order-expected 0 cases (the previous round's 10 gone); wall 6,345 s, CPU 101,098 s);
+frames-full 121215 **PASS** (base 327 cases, 1794 renders, 0 differ; order-expected 0 of 2160; races-expected 14 race
+renders; wall 5,846 s, CPU 94,222 s); frames-hw-full 121216 **PASS** (refsw3-known 237 tests 0 differ; 0 failures in
+every class; wall 5,662 s, CPU 83,807 s).
+**The games chart** (agents/sim-vs-hw, sim-vs-hw-r8-mt4.svg / .csv, replacing "MT4 final", kept as sim-vs-hw-r8-mt4r):
+63 scenes, median RTL / console **1.706x** (MT4 final 1.706x, MT3 1.689x), 3 of 63 within +-10 % (rez_intro, logo,
+psy2_boot), 61 slower, total 1.735x, min 0.794 max 2.418; 45 scenes' TSP clocks move, by at most 0.54 % (the
+offset-textured runs no longer pass waiting misses). Against T17's display-off times (62 scenes with both): median
+**1.796x** (MT4 final 1.798x), 2 within +-10 % (rez_intro, psy2_boot).
+
+## 19. D20 (1) on the console: when the kept offset colour is taken (2026-12-13)
+
+This is PLAN D20 (1)'s probe, the first half of the owner's «Probe kai meta refsw3». Sources: dreamcast-tests ae9c1f9
+(pvr-tests/timemeas main.c `TM_D20`, d20.py, tables_d20.txt, REPORT.md "D20 (1)"), logs
+fit/timemeas_logs/timemeas_run75..83. The scratch (round 1-3 reviews, synth.py, predictions, identities) is in
+agents/mt4/d20.
+
+### 19.1 What ran
+
+- 21 scenes x SPAN_SORT_CFG 0 / 0x101 / 0x10101, 62 renders.
+- Eight slices, run76-run83, after a known-good one-scene check (run75, a D19 0x10101 scene of run74's).
+- Every slice was checked offline first: its exact console stream went through refsw3-offline, ending at "T end" with
+  empty stderr, and SPAN_SORT_CFG was written only as 0 / 0x101 / 0x10101.
+- Then they ran one at a time, about 9 s each, and each log was checked before the next upload. All were complete.
+- v 6 (the CacheBypass bit on a bump sprite) ran last, in two slices of its own, and never with 0x10101.
+
+Review round 3's changes, made before the run:
+
+- The B1 hypotheses capture over a band, R's set-up [lo, its first run].
+- The B2 hypotheses capture at R's first run, +-1 step undecided.
+- ks_evidence is labelled against those two.
+- Scene 20 (v 8 p 3) splits A1 from A2 with no timing. KS(y) is queued after s(y), 17 misses back, and two misses
+  before R(y).
+- A synth.py bug is fixed: a hit queued after R(y) tied with R's first run.
+
+### 19.2 What it pins
+
+| Question | Evidence (console) | Verdict |
+|---|---|---|
+| A: where the last offset colour is written | scene 20, cfg 0: the clock shows s(y) < KS(y) < R's set-up on 31 / 31 lines and R(y) = s(y): A1 32 / 32, every A2 2 / 32; 13 / 19: KS(y) a step or more before R's set-up on 30 lines ('2'), A2 2 / 32; 0x101 1013 / 1019 / 1020: the 6 lines with that order agree | **A1**: written at a setter's SET-UP, a kept setter's hit writes nothing; A2 refuted |
+| B: when the reader takes it | v 9, 12 scenes: the clock gives L = 2-7 set-ups ahead of R's first run (sort off 5 / 7 / 4 / 6, 0x101 4 / 5 / 2 / 6, 0x10101 4 / 4 / 2 / 6); R = s_0 in all 12 | **B1**: at the reader's SET-UP; first run (B2) and first pixel (= B2: a run is shaded whole) refuted (A1B2 / KT1 0 of 12) |
+| A1 against A3 (written when a miss is shaded) | v 9 with L >= 2: A3B1 0 of 12 | A3B1 refuted; A3B2 gives A1B1's pixels in every scene (not split, the same pixels) |
+| one latch for all readers (ONE) | 9 / 1009 / 10 / 1010: two readers keep their own | refuted |
+| STICKY (first capture kept across set-ups) | 8 (eviction, h 16): 1 / 32; 1008 10; every 0x10101 scene | refuted |
+| the CacheBypass bit (cbp) | 11 / 1011: W with the bit reads 0:6 on all lines, as without it | the bit does not change the kept colour |
+| lt1 / LTN 1 against 2 | scene 4 against 6: equal line periods (62 / 62 clk), but scene 4's W (ends on line 30) is kept (K30 below), so the pair says nothing on the lookup | **open** |
+
+Table K: A1B1 1604, K30 1681, A1B2 1529, A2B2 1496, A2B1 1437, KT1 1499, KT2 1466, A3B1 1545, STICKY 1490, ONE 1534,
+lt1 1574, allk 1227, cbp 1555, REF (refsw3 4f3efe15) 1149, all of 1705 reader lines.
+
+### 19.3 Two store findings (not the capture rule; for MT4's store)
+
+- **K30.** A reader of 24 x 31 / 31 x 31 that ends on line 30 (v 2, v 3 p 0) behaves as kept.
+  - Pixels: line 0's setter on all 31 lines, sort off and 0x101.
+  - Line period: scene 3 449 clk against the kept-W scene 1's 453. Scene 5 is 123 clk = 2 setters x 64, with no
+    49-clock bump set-up.
+  - The 1x1 setters on line 30 stay unkept: kept, they would evict W on line 31 in scenes 7 / 20, which the console
+    does not.
+  - E-BOTTOM (kept iff y + h >= 32, §18.1) does not cover this reader. With K30 (the reader's boundary at 31), A1B1
+    fits every line of every scene but v 0. The boundary between D19's 1x16 on lines 0-15 (missing every line) and
+    this reader is not pinned.
+- **v 0's periodic re-setup (open).** W covers x 1..24 on all 32 lines and is kept, with the 7 setters to its right.
+  - Sort off it is set up again on lines 15 and 30. The line's setters start 49 clk late, and W shows 14:6, then 29:6:
+    A1B1's capture at a re-setup.
+  - A ~1230 clk gap follows each re-setup (line period 1685 against ~450). Lines 16-18 repeat the tile start's ramp
+    (12 / 37 / 160 clk, as lines 1-3).
+  - At 0x101 it happens once, on line 25.
+  - v 1 (setters to W's left) has a ~1000 clk gap on line 9 with no re-setup.
+  - No store model here has a trigger for it.
+
+### 19.4 The stuck alpha (D20's cross-check point)
+
+- Sort off W's alpha is 0 from line 19. That is the overtaking model's line (the queue order gives 16).
+- At 0x101 / 0x10101 it is 0 from line 28: W's first queued run after the trigger X (#171 -> #263), which starts visit
+  208 of 230.
+- W's kept colour stays 0:6, taken at its set-up.
+- So the stuck alpha is a live per-run flag in the clocked order (D20 (2) / D18 (b)), and the kept offset colour is a
+  separate value taken at the set-up. This reconciles "line 0's colour, stuck from line 24".
+
+### 19.5 The rule for refsw3 (D20 (1)'s second half) and the RTL
+
+- One last-offset-colour register (one volume probed) is written by the SET-UP of each primitive with the offset bit.
+  The order is the order the store sets primitives up, which is the queue order of the misses (the sorter's order
+  with SPAN_SORT_CFG bit 0). A run that hits a kept setter writes nothing.
+- A reader (a bump map without the offset bit, today's offsKept reader) copies the register at each of its own
+  set-ups and uses that copy on all its runs until it is set up again.
+- A set-up is a first use in the tile, a transient re-setup (not one of the last two keys, §18.1), a re-setup after
+  an eviction from the 16 kept entries, and every use with the cache bypassed (bit 16).
+- No clock is needed for the colour itself. refsw3 needs the store's miss / hit decisions in queue order: 16 kept,
+  FIFO, E-BOTTOM with K30's reader case, the last-two-keys lookup.
+- The stuck alpha stays D20 (2).
+- For the RTL: the setter's set-up writes the register, and the reader's set-up stores its copy in the entry (kept or
+  transient). `P2_TSP_OT_ORDER` can go once refsw3 has the rule and the pin moves.
+- Open for the owner: K30's boundary, v 0's periodic re-setup and LTN 1 / 2. None of the three changes the capture
+  rule.
+
+## 20. MT4 after D21 (a): the setup's share of the shared ALU (2026-12-13)
+
+PLAN D21 (a) (owner 2026-12-13): model the setup's share of the shared ALU from share2 [M] (nothing fitted on the gated
+cells, PLAN 0 rule 6), then gate (ii) the sprite table beyond 1x1, (iii) the dcalcs bursts and the look-ahead cells with a
+block in use in `make timing T=setup`; what stays outside tolerance goes back to the owner (PLAN D22). refsw3 stays at
+4f3efe15 and `P2_TSP_OT_ORDER` stays (D20 (1) runs in parallel). Scratch: agents/mt4/d21 (var.sh private builds, run.sh,
+tabs.py / cmp.py tables, occ1.sh / occiv.py / stalls.py occupancy, gates/).
+
+### 20.1 What changed, and why
+
+| part | MT4 before (18) | now | evidence |
+|---|---|---|---|
+| a plane slot's use of the shared multipliers | all 4 clocks, counted only in clocks run start leaves the ALU (run start first, `hold`) | the slot's **measured part** on the shared multipliers (`p2_tsp_sh_plane`: untextured's five planes 3 3 3 2 2 = 13, U / V 1 1, the offset colour's four 2 2 2 3 = 9), the rest of the 4 clocks on the setup's own path | share2 (15.1), the column paced by untextured run starts: 12.9 / 14.3 / 23.1 for untextured / 565 / offset setups (13 / 15 / 24 now); not fitted |
+| DCalcCtrl 1's step | 5 clocks, own path | 1 on the shared multipliers (`P2_TSP_SH_DCALC`), 4 own | share2: DCalcCtrl 1 adds 1.0 / 1.4 to untextured / 565 setups (offset +4.8, -4.4: not modelled) |
+| who waits | the setup's slot waits for run start (`hold`, [G]) | the shared part **holds the multipliers against run start** (`alu_own`: p2_tsp_rstart's products wait), so the sequence is the class's fixed length in every clock | share2 is what a setup takes **out of a line paced by run starts**: a hold of the run starts' unit for its measured part, not a filler of their free clocks |
+| the program (the values) | a step waited on `hold` | a step every clock (the setup's own issue; run start's products are their own 16 x 13 array, ARCHITECTURE 3.7.4) | the program fits inside the sequence for every class (20 .. 45 steps against 39 .. 69); a held program made the job end late (mutant prog-held) |
+
+Three readings of "holds the multipliers for its measured part" were clocked on the sprite cells (d19s, the RTL through
+agents/mt4/d21/run.sh; untextured 2x8 at 0x101, console 44.7 / +4.42 with DCalcCtrl): run start first and the part
+preempted, as before: 56.7 / +5.47 (MT4 before 57.7); run start first at the part's start, then the part not preempted:
+53.1 / +5.41; **the part held against run start (built)**: 50.5 / +1.06. The built one is the only reading under which
+share2 is a hold count. (A fourth, "the part held by no one", is D22's alternative (d): it is not a share at all.)
+
+### 20.2 The gate (make timing T=setup) and what is outside tolerance
+
+New in tools/timing/gate_d19.py (D21 (a)): **sprite** (d19s, d19.py table S: clocks a sprite, untextured and 565, 1x1 /
+1x4 / 4x4 / 2x8 / 4x8 / 1x8; 0x101 and 0x10101 within 1.0, sort off within 5 %, the eight cheap-shadow cuts against 1x1's
+within 2.0), **dcalcs** (DCalcCtrl 1's addition a sprite in the same cells, sorted, within 1.0) and **ahead block** (d19a
+b 2 / b 3, bursts u 0-3, 0x101 and 0x10101, the median over N >= 16 within 1.0). Of 84 new checks 42 pass and 42 are
+outside tolerance: those are **PLAN D22** (gate_d19.py's `D22` set: printed "reported (D22: outside the tolerance, for the
+owner)", never silently; a D22 key back within tolerance is printed as such). The gate: **PASS, 352 checks** (gate.txt
+61, T6 37, D19 254: the 212 before + 42 new), 350 D19 lines reported (42 of them D22); wall 360 s, CPU 4,635 s, J 16,
+utilisation 80 %, slowest d19 t173-215 282 s.
+
+Gated and met (console / RTL, clk a sprite; DCalcCtrl 1's addition):
+
+| cell | 0x101 | 0x10101 | sort off |
+|---|---|---|---|
+| untextured 1x1 | 39.0 / 39.1, +4.99 / +5.00 | 39.0 / 39.0 | 39.0 / 39.1 |
+| untextured 1x4 | 39.2 / 39.6, +4.94 / +5.00 | 38.9 / 39.2, +5.06 / +4.98 | 153.0 / 156.3 |
+| untextured 1x8 (set up twice: transient) | 74.7 / 75.4, +9.41 / +9.53 | 74.1 / 74.7, +9.41 / +9.49 | 305.9 / 312.5 |
+| untextured 2x8 sort off | | | 246.7 / 254.7 |
+| 565 1x1 / 1x4 / 1x8 | 48.1 / 48.1, 48.4 / 48.6, 92.1 / 92.5 (DCalcCtrl within 0.15) | 48.0 / 48.0, 48.1 / 48.2, 91.4 / 91.9 | 48.1 / 48.1, 188.3 / 192.3, 376.7 / 384.5 |
+| 565 2x8 sort off | | | 303.6 / 312.0 |
+| DCalcCtrl 1 on 4x4 / 4x8 (untextured; 565) | +4.94 / +5.00, +1.56 / +0.94; +5.22 / +4.50, +0.72 / +0.31 | +4.73 / +4.92, +1.47 / +0.78; +5.05 / +4.42, +0.59 / +0.16 | |
+| the cuts, 1x4 (untextured / 565) | -3.3 / -1.9, -3.3 / -1.6 | | |
+
+Outside tolerance (D22), console / RTL now (RTL before D21 (a) in brackets):
+
+| cell | 0x101 | 0x10101 | sort off |
+|---|---|---|---|
+| untextured 4x4 | 39.8 / 41.2 (42.2) | 38.5 / 39.9 (40.9) | 132.0 / 142.6 (142.8) |
+| untextured 2x8 | 44.7 / 50.5 (57.7); DCalcCtrl +4.42 / +1.06 (+5.47) | 43.5 / 49.4 (57.2); +5.22 / +1.02 | (met) |
+| untextured 4x8 | 44.3 / 51.5 (56.6) | 41.6 / 48.8 (53.8) | 234.4 / 253.5 (252.5) |
+| 565 4x4 | 49.6 / 51.4 (54.8) | 48.4 / 50.1 (53.5) | 162.7 / 176.7 (177.1) |
+| 565 2x8 | 55.8 / 61.4 (74.5); DCalcCtrl +4.45 / +0.89 (+5.47) | 54.1 / 60.4 (74.2); +5.55 / +0.86 | (met) |
+| 565 4x8 | 56.5 / 65.7 (73.1) | 53.5 / 63.0 (70.4) | 289.1 / 313.2 (311.9) |
+| the cuts, untextured 4x4 / 2x8 / 4x8 / 1x8 | +22.1 / +29.8 (+40.4), +31.8 / +37.0 (+41.4), +57.5 / +71.6 (+74.2), -7.9 / -4.3 (-5.5) | | |
+| the cuts, 565 4x4 / 2x8 / 4x8 / 1x8 | +31.0 / +39.8 (+55.6), +42.2 / +47.6 (+53.3), +78.0 / +95.3 (+105.2), -7.9 / -4.2 (-6.2) | | |
+| look-ahead b 2 u 0 / 1 / 2 (eight block primitives in use) | 8.79 / 11.72, 9.62 / 11.19, 8.86 / 11.58 | 3.02 / 11.33, 2.97 / 11.30, 3.28 / 11.33 | |
+| look-ahead b 3 u 0 / 1 / 2 / 3 (the cut block, run-start paced) | 0.96 / 23.62, 2.27 / 23.44, 4.88 / 23.62, 8.60 / 22.59 | 0.05 / 23.62, 0.94 / 23.63, 0.09 / 23.62, 0.03 / 22.79 | |
+
+Where the rest sits [M on the RTL's occupancy, +occlog; I for the console]: the sorted 2x8 / 4x8 cells are now
+**run-start bound** in the RTL (untextured 2x8 at 0x101: run start busy 48.9 clk a sprite, the setup 43.3; 8 runs a sprite,
+4.7 clk a run with the reloads against 4.00 within a triangle and the console's 3.9, plus the setup's 13 held clocks: 8 x
+4.7 + 13 = 50.6), which also hides DCalcCtrl's +5 behind the runs (+1.06: only its shared clock shows). On the console
+the same cells read setup-bound (DCalcCtrl +4.4 shows), which they would be here with run start's console pitch (8 x 3.9
++ 13 = 44.2 against a 39 / 44 setup). That is run start's per-run cost (pitch, reload overlap: ARCHITECTURE 3.7.5, MT5).
+The cuts (12-24 runs a sprite) are the same mechanism, more runs. 4x4 (4 runs a sprite) is setup-bound in the RTL
+(setup busy 39.6 clk a sprite, run start 25) and still 1.4-1.8 over: not separated. The b 3 bursts sit behind the cut block,
+which is run-start paced and slower in the RTL (its 31 runs a line), so all their set-ups are made ahead and DCalcCtrl's
++5 never shows (estimator 22.6-23.6 against 0.05-8.9): run start again. b 2 is the store's: with the cache bypassed
+(0x10101) the console reads ~3 ahead (as if each of the eight block primitives held one of the 12 transient rows while in
+use), the RTL ~11 (its transient set-ups hold a row only from their fetch to their runs' last read); at 0x101 ~9 against
+~11.5. No gated check pins a row rule for in-use primitives.
+
+share2 itself on the RTL (reported; a model input now): 94.2 / 114.5 / 131.6 clk a setup out of an untextured-paced line,
+the same before and after this change. The RTL's share2 lines are not TSP-setup bound: the injected sprite's run waits for
+its parameter fetch and set-up behind the ISP's work on the line (run start idle ~77 clk a line with the fetch blocked on
+memory, the cutter and sorter empty: agents/mt4/d21/stalls.py on share2 0 0 2 320). That is the ISP's and the memory's
+(MT1 / MT2 / MT7), not this stage; the console's v 2 line is 119.8 against v 1's 110.7.
+
+The fits re-checked after the change (`make timing-fit T=setup`, 152 s): SEQ_BASE 19, SEQ_TEX 1, SEQ_BUMP 1, SEQ_DCALC 5,
+the same errors (0.085 / 0.062 / 0.063 / 0.008); `make timing-fit` VR_ROW 10, K 249 (tb/timing/k.txt unchanged: bgonly's
+2742 does not move). Every gated number of 16.4 / 18.2 is unchanged in kind (gate.txt 61 and T6 37 PASS; the look-ahead
+(i) median 11.14 against 10.90, was 11.21). The hits' pace (reported, D17 (a)'s crowded lines): 39.4 / 78.0 / 144.1 clk a
+line at q 4 / 8 / 15 against 71.1 / 106.5 / 193.0 (unchanged: hits need no setup).
+
+**Mutants** added to tb/timing/mutants_setup.txt (each screened on the d19s cells: it fails gated sprite / dcalcs checks
+the built RTL passes): share-not-held (the shared parts do not hold run start: untextured 4x8's DCalcCtrl +5.0 against
++1.56), share-whole-slot (the whole slot on the shared unit: the 1x8 cells and their DCalcCtrl), dcalc-share-0 (DCalcCtrl
+1's step all on the own path: untextured 4x8's DCalcCtrl), prog-held (the program held by run start: the 565 1x8 cells).
+The mutant probe (tools/timing/timing_probe.sh setup) now runs every d19s cell too; it already ran family 4 at 0x101 /
+0x10101 and families 1, 2, 3, 5 at 0x10101 (the bypass checks).
+
+### 20.3 The regression, the starting table, the races lists and the games chart
+
+After the last RTL change, one gate at a time, J 16 (agents/mt4/d21/gates/results.txt, logs r_<gate>.log); the sampled
+-full gates are left to the integration step. Every quick gate PASS: lint, scaffold, fp, isp-edge, isp-depth, isp-setup,
+refglue-selftest, isp-tile-op, isp-tile, sort, tsp-setup, tsp-run, tsp-tile, wout, timing-harness, `timing T=isp / ispq /
+order / setup` (setup: 61 + 37 + 254 checks, 333 s wall, CPU 4,411 s, 83 %, slowest d19 t173-215 261 s), frames-hw (6,569 s
+wall, CPU 95,057 s, 90 %, slowest test-vary depthgaps_detneg 5,540 s; races-expected PASS). `make frames` (10,449 s wall, CPU
+157,229 s, 94 %, slowest frames-vary ispcache 4,340 s): every render of base / vary / lat1 / lat4 / lat16 equal or in its
+listed class (the 15 VRAM-race renders 0 words), but tb/frames/order_expected.txt's counts for gen_149 (tspAlphaStuck, the
+stuck alpha D18 (a) lists: its pixels follow the clocked order) moved with the new clocks: base 57 -> 42, lat1 / lat4
+57 -> 40 (lat16 59, vary 104 unchanged; tsp-tile's per-pixel classes for the seed unchanged, 185); the list rewritten with
+`order_expected.py --write` from that run and the check re-run on its logs: PASS. Every mutant gate PASS: timing-mutants T=
+order / isp / ispq, timing-harness-, tsp-setup-, tsp-run-, tsp-tile-, sort-, frames-, fp-, isp-edge-, isp-depth-, isp-setup-,
+refglue-, isp-tile-op-, isp-tile-, wout-mutants, frames-unit-mutants (165 mutants, 41,372 s wall, CPU 593,727 s, 90 %,
+slowest tsp_tile.pass-drain-off 3,692 s), and timing-mutants T=setup: **20 of 20 caught** (the four new ones included;
+5,407 s wall, CPU 124,525 s, slowest keep-none 3,237 s; dcalc-share-0 edits p2_tsp_setup.sv's accept, since the harness
+cannot mutate the package). The fits re-checked: timing-fit T=setup
+(19 / 1 / 1 / 5), T=ispq (RUNQ_N 305, PXQ_PIX 192), timing-fit (VR_ROW 10, K 249): all PASS, tb/timing/k.txt unchanged.
+
+`make timing-report` (2,644 s wall, CPU 37,353 s, 88 %): the starting table, K 249, 6381 scenes: 5527 below 0, **125** in
+0..14, 685 above, 44 without a console number (before D21 (a): 5528 / 127 / 682); the races lists: 1637 run-variable cells,
+1690 expected misses, 40 probes, 5492 of 7319 cells equal to the console (unchanged).
+
+The games chart (agents/sim-vs-hw/sim-vs-hw-r8-mt4.svg / .csv regenerated from bin-mt4d21, logs-mt4d21; the build before it
+kept as sim-vs-hw-r8-mt4v3): 63 scenes, median RTL / console **1.706x** (MT4 before 1.706x, MT3 1.689x), **3** within
++-10 % (MT3 3), 61 slower, total 1.735x, min 0.794 max 2.415; against T17's display-off times (62 scenes) median 1.799x, 2
+within +-10 %. 61 scenes move, by -0.31 % (menu2) .. +0.26 % (taxi3): whole frames are run-start, pixel and memory bound.
+
+## 21. MT4 after D20 (1): K-OWN, refsw3 041577bb, the store that decides set-ups (2026-12-14)
+
+PLAN D20 (1) "As decided": K-OWN in refsw3 first (nulldc3 `skmp/refsw3` 041577bb, independently reviewed), then the
+RTL; the pin moved from 4f3efe15 to 041577bb. The rule comes from two console probes: TM_D20 (runs 75-83, section 19:
+the capture point) and TM_D20B (dreamcast-tests f1b3d40, runs 84-100: which runs are set-ups; independently
+cross-checked, agents/mt4v). D22 (a) decided the same day: the 42 cells stay reported, gated in MT5. Scratch:
+agents/mt4h (exp/: the variant builds below; gates/).
+
+### 21.1 The rule (refsw3 041577bb refsw_tile.cpp kownReg / kownStore / kownNext / kownLast / KownLookup)
+
+- **The register.** One last-offset-colour register, written at the SET-UP of an ISP Texture && Offset primitive with
+  its `Ofs[vsel].fallback`, all four channels [M D20B W565, BOW, FULL 27 / 27, 31 / 31, 32 / 32; NUNT: an untextured
+  primitive with the offset bit does not write]; a reader (no Texture && Offset: a bump map's light, vertex fog's alpha)
+  takes the register's value at its own set-up [M D20 v 9: 2-7 set-ups ahead in all 12 scenes; first run / first
+  pixel refuted] and its pixels use that copy (`kownRead`); a reader's own set-up writes nothing (A1B1).
+- **Which runs are set-ups** (KownLookup, once a run, vol 0 first when a run needs both):
+  - **kept** iff the tag's cache-bypass bit is clear (tag bit 28 = ISP word bit 21, the TA's single-tile bit: a vertex
+    at or past the tile's x + 32.0 or y + 32.0, **ERV** [M D20B: readers 1278 / 1278 lines; ER 1218, ERR31 1113,
+    EB (E-BOTTOM) 1164; an edge at x 31.75 is not kept, so the vertex, not pixel coverage]) and SPAN_SORT_CFG bit 16
+    clear;
+  - kept keys (tag, vsel): **16, FIFO by fill** in the runs' queue order, a hit refreshing nothing [M D20B v 0's periodic
+    re-setup: 603 / 608 lines sort off, 128 / 128 at 0x101; ER15 437, ER17 449, LRU 427, NRU 581]; kept across region
+    array entries and tiles, emptied at a render's start (`KownRenderStart`); the background takes one;
+  - not kept: a set-up unless the key looked up just before it in its volume was its own (**LTN 1**, every look-up,
+    kept or not, updating it) [M D20B readers 12 / 12 scenes, the deciding cells 95 / 143; palettes L2 n1-3, L4 n1;
+    LTN 2, MT4's [I], refuted].
+- Whole rule (ERV / LTN 1 / 16 FIFO): 2643 of 2648 reader lines on the console; the 5 off are scene 75's (edge 2: W
+  set up again on line 28, no tested policy gives 28; open, not gated).
+
+### 21.2 The RTL (ARCHITECTURE 3.7.1)
+
+| part | MT4 before (18, 20) | now | evidence |
+|---|---|---|---|
+| the readers' offset colour | `offsKept`, one register in p2_pp_shade loaded in pixel order; `P2_TSP_OT_ORDER` kept refsw3's order for its runs | `kown_reg` in p2_tsp_setup written at a setter's accept; the set-up's header copy `hdr.kown` (32 bits); p2_pp_shade reads the run's copy | D20 / D20B above; set-ups are accepted in look-up order, which is the runs' queue order |
+| kept | E-BOTTOM: a corner at y >= 32 (p2_isp_setup `bot` carried to the cutter's run `keep`) | the tag's cache-bypass bit (the TA's), no ISP plumbing | ERV [M D20B] |
+| replacement | FIFO among unpinned entries | strict FIFO by fill over 16 key slots; the fill takes a free one of 17 kept rows (the 17th a deadlock guard [G]: a two-volume run's vol 0 hit pins the row its vol 1 miss would evict) | [M D20B]; refsw3 has no pins |
+| not kept | found again by the last two keys of its volume while its place lived (LTN 2) | the last key of its volume (LTN 1) in its place while that lives; once its place was freed a **refill**: the planes set up again (the time), no register write, the copy the key's last set-up took (`kl_copy`, one a volume, in p2_tsp_setup: refsw3 `kownLast.copy`) | [M D20B]; [M D19 d19s 1x8 0x10101, below]; bit-exact to refsw3 |
+| the overtaking's reach | 15 waiting runs | 15 runs waiting on **not-kept** set-ups; a waiting kept miss does not count | [M D19 family 1 pos 3: H / W pass 16.3 / 15.7 / 15.8, the RTL exactly with this rule; before 15.0 (E-BOTTOM: the new one at x 31 was not kept)] |
+| transient rows | 12 | **11** | d19a 0x101 11.2 (table 23): D19 (c) took 12 with the block holding one; under ERV the 32-wide block is kept, so the ~11 ahead are 11 rows (12 gave 12.24 ahead) |
+
+Variants clocked on the failing cells (agents/mt4h/exp, private builds; D19 family 1 ids 13-15, d19a 0x101 b 0 / 1 u 0,
+d19s 1x8 at 0x10101):
+
+| variant | H / W passed (pos 3, k 8 / 12 / 15) | ahead b 0 / b 1 u 0 | 1x8 0x10101 untextured / 565 |
+|---|---|---|---|
+| console | 16.3 / 15.7 / 15.8 | 11.24 / 9.71 | 74.1 / 91.4 |
+| MT4 after D21 (a) (E-BOTTOM, LTN 2) | 15.0 / 15.0 / 15.0 | 11.24 / 11.18 | 74.7 / 91.9 |
+| K-OWN, first integration (ERV, LTN 1 with the hold, reach on all runs, 12 rows) | 13.7 / 13.9 / 14.0 | 12.24 / 12.20 | 75.4 / 92.5 |
+| the same without the hold | 13.7 / 13.9 / 14.0 | 12.24 / 12.20 | 74.7 / 91.9 |
+| reach on not-kept waits only | 16.3 / 15.7 / 15.8 | 12.24 / 12.20 | |
+| two more kept rows | 13.7 / 13.9 / 14.0 | 12.24 / 12.20 | |
+| reach on not-kept waits, 11 rows, the place held (the first integration's hold) | 16.3 / 15.7 / 15.8 | 11.25 / 11.18 | 75.4 / 92.5 |
+| the same, the held place taken by its volume's next miss | 16.3 / 15.7 / 15.8 | 11.25 / 11.18 | 75.4 / 92.5 |
+| **built**: reach on not-kept waits, 11 rows, the refill | 16.3 / 15.7 / 15.8 | 11.25 / 11.18 | 74.7 / 91.9 |
+
+The 1x8 cells are (scene - twin + 1035) / 128; the twin is the background alone (the sprites behind it), whose runs
+re-use one not-kept key. With the place held the twin set the background up once, the console's difference says twice
+(+88 clk, 0.7 a sprite at 128 sprites; the cells with fewer sprites hide it in their tolerance). The console's D20 / D20B
+pixels are the same with and without the hold (gate_kown 174 / 174 both), so the hold's only witness was refsw3's copy;
+the refill gives both. ahead b 1 u 0 (11.18 against 9.71) is a reported cell; the gated median over the 30 cells is
+11.17 against 10.90.
+
+### 21.3 The gate (make timing T=setup)
+
+New in the setup stage: **K-OWN** (tools/timing/gate_kown.py; ARCHITECTURE 3.7.1). TM_D20 and TM_D20B run live through
+p2-offline (palette writes timed, as the D19 items), and their emissions plus D19's sort-off families through
+refsw3-offline 041577bb (tools/timing/kown_ref.sh). Per scene and pixel against the console's log (dreamcast-tests
+fit/timemeas_logs): where refsw3 equals the console on 32 bits the RTL is gated on 32 bits, where it equals on alpha only
+the RTL's alpha is gated, else the pixel is reported (PLAN D20 (2): the stuck alpha's onset sort off, D18 (b)); the clock
+pixels are skipped. gate_d19.py's family 4 readers are now gated against the console in every SPAN_SORT_CFG (the
+refsw3-readers list and `--write-ref` are gone). Result (2026-12-15): **PASS, 937 checks** (gate.txt 61, 42 reported;
+T6 37; D19 254, 322 reported, 42 of them D22 (a); K-OWN 585: D19 411 scenes, D20 63, D20B 111; pixels gated 102,402 on
+32 bits and 370,496 on alpha; 3 scenes reported, D20 (2): the RTL equals the console on all their 168 pixels); the
+look-ahead median 11.17 against 10.90; the starting table 218 scenes, 192 below 0, 26 above (as D21's). Wall 1350 s, CPU
+19,316 s, J 16, utilisation 89 %, slowest d19 t130-172 1166 s. The stage's mutants (tb/timing/mutants_setup.txt, 22):
+store-15, keep-all, keep-none, no-last-key, bypass-ignored, kown-no-copy, fifo-hit-advance, trows-12, reach-counts-kept
+and the earlier ones: 22 of 22 caught (1691 s wall). kown-any-tex is the tile testbench's (offspersist catches it, the setup probe does
+not); kown-untex is equivalent (the TA sets the Offset bit only with Texture: refta `h.offs = tex && offsBit`). A refill whose register changed in between (another
+volume's setter) is reached by no capture, seed or probe scene (a scan of the 1,115 named captures: no refill at all), so
+its two mutants live in no list (tb/tsp_tile/mutants.txt "Not here").
+
+### 21.4 Whole frames (reported)
+
+The games chart (agents/sim-vs-hw sim-vs-hw-r8-mt4.svg / .csv, 63 scenes): median RTL / console **1.706x** (D21 1.706x),
+3 within +-10 %, total 1.736x; against T17's display-off times median 1.805x (1.799x), 2 within +-10 %. sonic_title rises
+1.207x -> 1.563x ([I] LTN 1: its strips' not-kept triangles set up again run by run, which LTN 2 hid), menu / menu2 /
+daytona_front fall 4.5-7.9 % (kept by ERV where E-BOTTOM was transient). Whole frames are run-start, pixel and memory bound
+(MT5-MT7) and not gated.
+
 ## Appendix A. Throughput and storage, in one place
 
 | work | clk |
@@ -1837,7 +2827,7 @@ console). The games chart (agents/sim-vs-hw, sim-vs-hw-r8-mt3): CSV byte-identic
 | ISP: modifier volume, 2 triangles 32 lines | 65 |
 | cut: per run | 1 |
 | tile: nothing to do / Z clear + background setup / background shading | 335 / 142 / 1035 |
-| TSP setup per seen triangle: untextured / textured / +offset / PT / translucent | 39 / 48 / 64 / 58 / 39 |
+| TSP setup per seen triangle: untextured / textured / +offset / PT / translucent (sorted per pixel: +1; pre-sorted: ISP-bound ~40) | 39 / 48 / 64 / 58 / 40 / 49 / 65 |
 | DCalcCtrl 1 per seen triangle | +5 |
 | re-setup (sorter on) / without sorter / first (incl. fetch) | ~32 / 44 / ~63 |
 | setup taken from run-start-paced lines | ~2 per plane (13.7 for 7, 22.8 for 11) |

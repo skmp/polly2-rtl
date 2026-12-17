@@ -1,5 +1,5 @@
 // p2_isp_ptc: the punch-through chunk counter and the hand-off gate (PLAN M7; ARCHITECTURE 3.4.10; isp 11.4 "Chunks";
-// refcore refsw_lists.cpp PtChunkTake, RenderTriangle's ptChunkCulled at refsw3 4f3efe15; dreamcast-tests
+// refcore refsw_lists.cpp PtChunkTake, RenderTriangle's ptChunkCulled at refsw3 041577bb; dreamcast-tests
 // pvr-tests/ptchunk, ptchunkq, ptchunkm, ptchunkcost, ptchunklag).
 //
 // It sits between p2_isp_setup's hand-off and the raster (it needs setup's cull verdict). Per primitive at its

@@ -10,7 +10,7 @@
 //   TR_PS (the presorted walk, which shades each triangle)  |  TR_SAVE  { TR_PEEL  TR_WALK  TR_MOD  TR_SHADE }  TR_RESTORE
 //   END (before the write-out)
 //
-// The masks, at refsw3 4f3efe15 (refsw_tile.cpp, refsw_lists.cpp), where they differ from PLAN 1.3's first table:
+// The masks, at refsw3 041577bb (refsw_tile.cpp, refsw_lists.cpp), where they differ from PLAN 1.3's first table:
 //
 //   depthA, tagA, stencil, valid       always (a keep-Z entry reads the entry before's depth)
 //   depthB, tagB                       PT_INIT .. PT_SHADE (the boundary of the passes, TAG_BELOW at first); TR_PEEL only:

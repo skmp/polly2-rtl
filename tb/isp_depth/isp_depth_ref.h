@@ -88,7 +88,7 @@ inline void RefSetup(const Job& j, Ref& r)
     d.fbw = r.startZero && d.nsh < 0;
 }
 
-// the pixels of the tile the primitive covers, row by row (pvr_isp_edge.h as RasterizeTriangle has it at 4f3efe15: the
+// the pixels of the tile the primitive covers, row by row (pvr_isp_edge.h as RasterizeTriangle has it at 041577bb: the
 // swamped winding, the row range with the row-31 shift; no cull); a triangle
 inline void CoverMask(const uint32_t x[3], const uint32_t y[3], int left, int top, bool half, bool modvol, uint32_t m[32])
 {

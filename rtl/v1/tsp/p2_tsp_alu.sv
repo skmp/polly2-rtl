@@ -2,7 +2,7 @@
 // implements no rule of its own: P2_TSP_NM multipliers, P2_TSP_NA adders and one reciprocal (num H5, H6, H8 with the
 // H10 range wrappers of lib/fp) and the operand register file, the numbers and latencies the free parameters of
 // ARCHITECTURE 6 in the generated p2_tsp_prog_pkg (tools/gen/gen_tsp_prog.cpp). Each operation is the flavour its issue
-// names; refsw3 (pvr_tsp_plane.h at 4f3efe15) is where each comes from:
+// names; refsw3 (pvr_tsp_plane.h at 041577bb) is where each comes from:
 //
 //   multiplier  24 x 24 -> 24
 //     MUL_T   the setup's ranged `mul` (PlaneT::Setup L178-190, MipSelect's rmul L766-777: p2_fp_rng_mul) [uvmeas whuge,

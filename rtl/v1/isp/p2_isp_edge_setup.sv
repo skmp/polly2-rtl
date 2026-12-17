@@ -1,5 +1,5 @@
 // p2_isp_edge_setup: the ISP edge setup datapath as a fixed-latency unit (PLAN M2; ARCHITECTURE 3.4.4 steps 1-5, 2.4
-// p2_edge_t; isp 7.1, 7.2, 8.1-8.3, 8.6 at refsw3 4f3efe15). One (primitive, tile) pair a clock in, its result LAT = 2
+// p2_edge_t; isp 7.1, 7.2, 8.1-8.3, 8.6 at refsw3 041577bb). One (primitive, tile) pair a clock in, its result LAT = 2
 // clocks later; no back-pressure. M4's microprogrammed p2_isp_setup replaces the datapath's sequencing (the scheduler
 // shares the products); the functions are these.
 //

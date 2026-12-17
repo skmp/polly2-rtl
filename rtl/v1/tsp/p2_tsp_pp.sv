@@ -8,7 +8,7 @@
 //   P4  p2_tex_addr    four taps' addresses
 //   P5  p2_tex_cache   the texture cache (C4), the gather; tex_stall
 //   P6  p2_tex_decode, p2_tex_filter (+ p2_tex_pal, the palette RAM)
-//   P7  p2_pp_shade    bump map, combiner, offsKept
+//   P7  p2_pp_shade    bump map, combiner (K-OWN's copy from the header)
 //   P8  p2_pp_fog      colour clamp, fog (FOG_TABLE), the trilinear fade
 //   P9  p2_pp_ss       SupSample's average, into p2_pp_blend's P9 register (the tile buffers read)
 //   P10 p2_pp_blend    stuck alpha, alpha test, blend, the write (p2_tbuf, outside), the P10 forward
@@ -45,10 +45,6 @@ module p2_tsp_pp
   input  logic                               ft_we,
   input  logic [6:0]                         ft_idx,
   input  logic [15:0]                        ft_wdata,
-  // offsKept's load port (the testbench)
-  input  logic                               ok_we,
-  input  logic [31:0]                        ok_wdata,
-  output logic [31:0]                        offs_kept,
   // p2_pxq's head
   input  logic                               q_v,
   output logic                               q_rdy,
@@ -96,7 +92,7 @@ module p2_tsp_pp
   output logic signed [17:0]                 p3_rl,
   output logic [8:0]                         p3_rk,
   // taps
-  output logic                               t_p7,             // a point leaves P7 (offsKept after it: offs_kept)
+  output logic                               t_p7,             // a point leaves P7
   output p2_pp_ctl_t                         t_p7_ctl,
   output logic                               t_p10,            // a point leaves P10
   output p2_pp_ctl_t                         t_p10_ctl,
@@ -176,7 +172,7 @@ module p2_tsp_pp
   logic [31:0] p7_col, p8_col, p9_col;
   logic [7:0]  p7_fa;
   p2_pp_shade u_shade (.clk, .rst, .stall(stall_up), .i_v(p6_v), .i_pt(p6_pt), .i_tex(p6_tex),
-    .o_v(p7_v), .o_pt(p7_pt), .o_col(p7_col), .o_fa(p7_fa), .offs_kept, .ok_we, .ok_wdata);
+    .o_v(p7_v), .o_pt(p7_pt), .o_col(p7_col), .o_fa(p7_fa));
   p2_pp_fog u_fog (.clk, .rst, .stall(stall_up), .fog_col_ram, .fog_col_vert, .fog_density, .fog_clamp_max, .fog_clamp_min,
     .ft_we, .ft_idx, .ft_wdata, .i_v(p7_v), .i_pt(p7_pt), .i_col(p7_col), .i_fa(p7_fa),
     .o_v(p8_v), .o_pt(p8_pt), .o_col(p8_col));
@@ -187,7 +183,7 @@ module p2_tsp_pp
     .fb_v, .fb_rdy, .fb, .fb_block, .drain_done, .rel_v, .rel_need, .rel_idx,
     .t_out(t_p10), .t_ctl(t_p10_ctl), .t_stuck, .t_at);
 
-  // P6's point leaving P7 (offsKept after it)
+  // P6's point leaving P7
   assign t_p7     = p6_v && !stall_up;
   assign t_p7_ctl = p6_pt.ctl;
 endmodule

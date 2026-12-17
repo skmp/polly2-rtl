@@ -34,7 +34,7 @@
 //   TSP        textures of every format (VQ, mipmaps, palettes, bump maps, YUV), filters, SupSample, fog, blend modes,
 //              the secondary buffer, depths across the range (the TSP's planes)
 //   FRAME      the write-out: pack modes, dither, clips, render to texture, the scaler, strip buffers; a second render
-//              (the tile buffers and offsKept carry over)
+//              (the tile buffers and K-OWN's register carry over)
 // Drawn from a second generator (Rng::of(seed, 1)), so that the scenes of the first stay as they were:
 //   - opaque primitives whose corners' depths are below zero, all of them or some (a plane across 0), at DepthMode 1
 //     or 6 against the positive ones and the background: the signed order of the stored-depth keys (p2_isp_pix)

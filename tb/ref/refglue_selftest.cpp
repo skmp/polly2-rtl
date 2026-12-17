@@ -6,7 +6,7 @@
 // and registers before the render (vram.bin[.gz], pvr_regs.bin) and refsw3-offline's video memory after it
 // (post/vram.bin[.gz]); r<k>/skipped where refsw3-offline did not render (it refused: a register never written, no last
 // region array entry). The renders of a case run in order in one core (p2ref::reset_core first): what a render leaves
-// in the core (the tile buffers, offsKept) is the next one's, as in refsw3-offline's one process.
+// in the core (the tile buffers, K-OWN's register) is the next one's, as in refsw3-offline's one process.
 //
 // Modes (every one compares the whole video memory after every render with refsw3-offline's, word for word):
 //   drv       the phase driver (tb/ref/phase_driver.cpp): RenderCORE's frame from the copies, each entry's phases by

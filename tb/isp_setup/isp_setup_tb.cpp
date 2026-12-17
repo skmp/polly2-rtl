@@ -1,7 +1,7 @@
 // isp_setup_tb.cpp: make isp-setup. M4, the ISP setup sequencer and row stepper (PLAN M4; ARCHITECTURE 3.4.4, 3.4.5):
 // p2_isp_setup (the generated microprograms on p2_isp_alu, the hand-off step's fixed logic, the 1-deep hand-off, kill
 // descriptors) and p2_isp_raster (one row a clock, jf .. jl; 0 .. 31 for MODIFIER and kill), in lockstep with the
-// composition of M2's and M3's references at refsw3 4f3efe15:
+// composition of M2's and M3's references at refsw3 041577bb:
 //   edges, culls, rows   RasterizeTriangle's setup (tb/isp_edge/ref_copies_edge.h, verbatim) and EdgeTile::Inside
 //   depth                pvrisp::DepthTileT<DepthHW>::Setup / At (asked at the sample point Setup used) and StoredDepth
 //

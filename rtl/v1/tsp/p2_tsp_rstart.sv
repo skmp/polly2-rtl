@@ -1,4 +1,4 @@
-// p2_tsp_rstart: run start (PLAN M10; ARCHITECTURE 3.7.5; tsp 5.1-5.4 at refsw3 4f3efe15: pvr_tsp_plane.h PlaneT::Value up to
+// p2_tsp_rstart: run start (PLAN M10; ARCHITECTURE 3.7.5; tsp 5.1-5.4 at refsw3 041577bb: pvr_tsp_plane.h PlaneT::Value up to
 // the integer k, refsw_tile.h PlaneStepper3::Val; num H4 seen, H7b, H11 FloorUnits). For each run at the SRQ's head
 // (p2_tsp_store) and each plane of each entry the run's pixels use, the plane's evaluator words for the run:
 //
@@ -67,6 +67,7 @@ module p2_tsp_rstart
   input  p2_tsp_plane_t [3:0]               rw_plane,
   // the shared ALU (p2_tsp_setup / p2_tsp_alu): run start first
   output logic                              hold,
+  input  logic                              alu_own,    // the setup holds the shared multipliers (D21 (a)): no products
   output p2_fp16_t [P2_TSP_NM-1:0]          rs_a,
   output logic [P2_TSP_NM-1:0][12:0]        rs_b,
   input  p2_tsp_rsp_t [P2_TSP_NM-1:0]       rs_p,
@@ -232,7 +233,7 @@ module p2_tsp_rstart
   logic       mu_issue, mu_two;
   logic [3:0] mu_p0, mu_p1;
   assign mu_n     = n_planes(c_hdr[mu_vol].cls);
-  assign mu_issue = st == S_MUL;
+  assign mu_issue = st == S_MUL && !alu_own;
   assign mu_two   = mu_i + 4'd1 < mu_n;
   assign mu_p0    = plane_at(c_hdr[mu_vol].cls, mu_i);
   assign mu_p1    = plane_at(c_hdr[mu_vol].cls, mu_i + 4'd1);
@@ -365,7 +366,7 @@ module p2_tsp_rstart
             mu_i   <= 4'd0;
           end
         end
-        S_MUL: begin
+        S_MUL: if (mu_issue) begin
           if (mu_i + 4'd2 < mu_n) begin
             mu_i <= mu_i + 4'd2;
           end else if (!mu_vol && r_need[1]) begin

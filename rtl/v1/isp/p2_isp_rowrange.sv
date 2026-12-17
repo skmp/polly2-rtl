@@ -1,5 +1,5 @@
 // p2_isp_rowrange: the rows a polygon is rasterized on, before the tile (refcore pvr_isp_edge.h RowRange L130 at refsw3
-// 4f3efe15; isp 8.6; num 5.1 L134):
+// 041577bb; isp 8.6; num 5.1 L134):
 //
 //   first = min over the corners of floor(y);  last = max over the corners of floor(y + 1/2) = (floor(2y) + 1) >> 1
 //

@@ -102,7 +102,7 @@ void pixels(Pix* out)
 int pt_pass() { return p2ref::pt_pass(); }
 bool opinpt() { return p2ref::opinpt(); }
 
-// refsw_lists.cpp ObjectListHasPrimitive at refsw3 4f3efe15 (a static function there), on the 32-bit view of vram()
+// refsw_lists.cpp ObjectListHasPrimitive at refsw3 041577bb (a static function there), on the 32-bit view of vram()
 // (pvr_map32 with 8 MB: half a[22], word a[21:2]; the 64-bit physical order's byte 8 word + 4 half)
 bool list_has_prim(uint32_t ptr_in_words)
 {

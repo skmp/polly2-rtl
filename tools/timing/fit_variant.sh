@@ -5,8 +5,9 @@
 #   tools/timing/fit_variant.sh <name>=<value>[,<name>=<value>...] <folder, under the repository> <renders> <log> [variant]
 #
 # The names (where each lives in the copy): MV_GAP (isp/p2_isp_raster.sv, MT1), RUNQ_N (pkg/p2_pkg.sv P2_RUNQ_N, MT2),
-# PXQ_PIX, PXQ_RUNS (pkg/p2_tsp_pkg.sv P2_PXQ_PIX / P2_PXQ_RUNS, MT2). The packages are read from the copy (P2_PKG_SRC,
-# TSP_PKG, ZW_DIR given to make: the core's file lists name rtl/v1/pkg). <variant>: the emission (all; cut). Run from the
+# PXQ_PIX, PXQ_RUNS (pkg/p2_tsp_pkg.sv P2_PXQ_PIX / P2_PXQ_RUNS, MT2), SEQ_BASE, SEQ_TEX, SEQ_BUMP, SEQ_DCALC
+# (pkg/p2_tsp_pkg.sv P2_TSP_SEQ_*, MT4). The packages are read from the copy (P2_PKG_SRC,
+# TSP_PKG, ZW_DIR given to make: the core's file lists name rtl/v1/pkg). <variant>: the emission (all; cut; span2). Run from the
 # repository's root; MAKE, VR_ROW from the environment (gate_timing.sh). The copy and the objects are removed after the
 # run (the disk rule).
 set -u
@@ -21,6 +22,8 @@ for x in "${kv[@]}"; do
     RUNQ_N)   f=pkg/p2_pkg.sv;        re="^\( *localparam int P2_RUNQ_N = \)[0-9]*;" ;;
     PXQ_PIX)  f=pkg/p2_tsp_pkg.sv;    re="^\( *localparam int P2_PXQ_PIX *= \)[0-9]*;" ;;
     PXQ_RUNS) f=pkg/p2_tsp_pkg.sv;    re="^\( *localparam int P2_PXQ_RUNS *= \)[0-9]*;" ;;
+    SEQ_BASE|SEQ_TEX|SEQ_BUMP|SEQ_DCALC)
+              f=pkg/p2_tsp_pkg.sv;    re="^\( *localparam int P2_TSP_$n *= \)[0-9]*;" ;;
     *) echo "fit_variant: unknown parameter $n: FAIL"; exit 2 ;;
   esac
   sed -i "s/$re/\1$v;/" "$d/src/$f"

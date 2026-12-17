@@ -11,7 +11,7 @@ Inputs, all read only:
   `4f3efe15` (§0.1, §0.1b below);
 - the timing collection [timing.md](timing.md);
 - the repository rules [conventions.md](conventions.md) and [reuse.md](reuse.md);
-- **refsw3: nulldc3 `skmp/refsw3` @ `4f3efe15`** (`refsw3/refcore`, tree clean). This includes, after the specs'
+- **refsw3: nulldc3 `skmp/refsw3` @ `041577bb`** (`refsw3/refcore`, tree clean; moved from `4f3efe15` by MT4's D20 (1), 2026-12-14). This includes, after the specs'
   first pin `2d08a440`:
   - `6784ea3d` "the edge unit past 2^124: wrap, push and end of the edge";
   - `708fb8cd` "the depth unit below zero, past 2^128 and at its range's ends";
@@ -19,6 +19,8 @@ Inputs, all read only:
   - `0de9776b` "depth at the tile's corner without HALF_OFFSET; the zero rule in coordinates and edges" (depth);
   - `2bee80f2` "the TSP adds a zero as the ISP does; MipSelect with Sdet 0; texfar's leftovers" (TSP);
   - `4f3efe15` "a determinant of 2^126 or more has a reciprocal of zero" (depth, TSP planes);
+  - `041577bb` "K-OWN, the offset colour taken at set-ups through the TSP's store" (refsw_tile.cpp, refsw_lists.cpp: the
+    TSP only; §3.7.1; the specs' tsp §14 offsKept is behind it);
 - **dreamcast-tests @ `a932980`**. This includes `961c5e4` (25 faredge / hugepos console sets), `b7f8991`
   (depthgaps_*, zovf_* sets) and `a932980` (edge2_*, depth2_*, tsp2_*, trsort_*: every regress test exact).
 
@@ -206,7 +208,7 @@ Unit folders (conv §3): `regs/`, `mem/`, `seq/`, `isp/` (with `p2_isp_pcache`),
    - It clears the bumphang counter [M tim §3.12] and the scaler stall (§3.10).
    - It does **not** clear:
      - the register file [M pvr-renderer: 0 of 20 registers changed];
-     - `offsKept` [M offspersist];
+     - K-OWN's register `kown_reg` (p2_tsp_setup; refsw3 041577bb `kownReg`, a static) [M offspersist];
      - the two tile colour buffers or the buffer select (conv §4.4; GAP G8).
 
    Bit 0 is the TA's (out of scope, G7). The other bits are GAP.
@@ -214,7 +216,7 @@ Unit folders (conv §3): `regs/`, `mem/`, `seq/`, `isp/` (with `p2_isp_pcache`),
 **As built (M12, `rtl/v1/p2_core.sv`; PLAN M12).** `start` is p2_regs' pulse the clock after the STARTRENDER write; it
 restarts p2_seq at REGION_BASE and is the per-render `flush` of p2_tsp_store, p2_tsp_rstart, the texture cache,
 p2_tbuf_ctl (prevWrittenOut, havePrev, the tile before) and p2_wout (the scaler stream, the strip number). The ISP, the
-tile buffers, `sel` and offsKept carry over; there is no other per-render reset. `ev_isp` is p2_isp_cut's eoe accept
+tile buffers, `sel` and K-OWN's register carry over; there is no other per-render reset. `ev_isp` is p2_isp_cut's eoe accept
 gated by the record's `last`; `ev_tsp` and `ev_vid` are p2_tbuf_ctl's (§3.9 As built (M12)): `ev_vid` at the write-out
 reader's last pixel of the last entry's tile when it is written out, else with `ev_tsp`. `soft_rst` is decoded (SOFTRESET
 bit 1) and wired to nothing yet: which state it clears is GAP F11, and p2-offline, like refsw3-offline, never sends it.
@@ -228,7 +230,7 @@ render still ends only once ctl has finished its last entry (the next STARTRENDE
 | state | unit | cleared by | evidence |
 |---|---|---|---|
 | tile colour buffers 2 x 1024 x 32 bit, and which is buffer 1 | p2_tbuf | never (power-on contents GAP G8) | [M accbuf page 2, page 4 cell 6] |
-| `offsKept` (32 bit) | p2_pp_shade | power-on only (0) | [M offspersist] |
+| K-OWN's register `kown_reg` (32 bit; was `offsKept` in p2_pp_shade before MT4's D20 (1)) | p2_tsp_setup | power-on only (0) | [M offspersist]; refsw3 041577bb `kownReg` |
 | ISP depthA, tagA, stencil | p2_isp_buf | never (written by the first entry's Z clear) | isp §1 item 7 |
 | bumphang counter | p2_tex_cache [G] | soft reset | [M bumphang]; not in refsw3: a hang feature, PLAN MT9 |
 | scaler "factor at last render" (for the stall) | p2_wout | soft reset | [M scalermeas]; a hang feature, PLAN MT9 |
@@ -1515,6 +1517,75 @@ clock (only the M9 testbench uses the one-word port). The pins now go when a run
 end, P3 in M10 (`rel` from the tb top, `p2_tsp_run_tb_top`), P10 from M11 (`p2_pp_blend`'s `rel`: a run's last point
 leaving P10, §3.7.7 As built (M11)).
 
+**As built (MT4, PLAN D17 / D18 / D19 (c); docs/timing.md 16, 18).** The store's issue is clocked with the overtaking
+T6 measured, and its entries are of two kinds, as the D19 (c) probe pinned them:
+- **The SRQ** is a compacting queue of `P2_TSP_SRQ_N` 32 runs [G] (unchanged). Place 0 is the oldest; the look-ahead's
+  places are [0, q_la); the item that leaves closes the queue up behind it. A place holds its keys' store places; the
+  entry (the RAMs' row) is found at the issue.
+- **The issue** (`P2_TSP_OVERTAKE` 1) takes the oldest passed run whose entries are ready, passing at most
+  `P2_TSP_OT_REACH` **15** older runs still waiting for their setups [M T6: "ahead of up to 15 runs waiting"], never a
+  boundary item (null, eop or eoe), which leaves only as the oldest and is never
+  passed: a SHADE pass's runs are pixel-disjoint (one run a pixel), so within a pass the order changes no pixel except
+  through the state the TSP carries from pixel to pixel (refsw3 tspAlphaStuck; the palette's CPU writes): PLAN
+  D18 (a). The reach is what keeps MT3's gated order: without it (an SRQ of 32 .. 56) TM_ORDER scene 14's column 0, a hit,
+  overtakes the 30 waiting runs of the sprite set up late (one run out of order where the console has none); a larger SRQ
+  (64) also kept it but moved MT2's gated runs left by +32 (the ISP's last runs leave the run queue earlier).
+  The offset colour a reader is lit by is not in that class any more: it is taken at the set-ups (K-OWN, below), which the
+  store makes in look-up order whatever order the runs leave in. (`P2_TSP_OT_ORDER`, MT4's stop-gap that kept those runs
+  in refsw3's order, is gone with D20 (1).)
+- **Kept set-ups**, `P2_TSP_STORE_N` **16** key slots [M T6; D19 family 2: h 15 + W all hit, one more and every one misses
+  on every line], keyed by (tag, vsel) and found by every later run, kept across region array entries and tiles, emptied
+  at a render's start (`flush`; refsw3 041577bb `KownRenderStart`); taken by a run whose tag's **cache-bypass bit is
+  clear** (`p2_tag_t.cache_bypass`, tag bit 28 = the ISP word's bit 21, the TA's single-tile bit [M D20 (1), D20B; refsw3
+  041577bb `kept = !tag.cache_bypass`]) and only while SPAN_SORT_CFG bit 16 is clear (below). The TA sets the bit for a
+  polygon that stays in one tile: kept iff a vertex reaches the tile's x + 32.0 or y + 32.0 (ERV [M D20B K30: readers
+  1278 / 1278 lines; ER 1218, ERR31 1113]); D19 family 7's E-BOTTOM 15 / 15 is its bottom half (the column sets that end
+  above row 31 lie in one tile). The background
+  takes a slot like any kept primitive. A miss fills slot `rep`, **FIFO by fill** [M D20B: a hit does not refresh its slot],
+  `rep` advancing on every fill. Key slots and data rows are separate: a slot names one of **`P2_TSP_KROWS` 17** kept rows,
+  and a fill takes the lowest row that no other slot names and no run pins (the evicted slot's own row once its runs have
+  left) [G: with 16 rows a two-volume run whose vol 0 hit pins the very row its vol 1 miss evicts deadlocks; refsw3 has no
+  pins, so the 17th row is the RTL's way to free a FIFO victim while its runs still read it, never a timing].
+- **Not-kept set-ups**: every other one. A not-kept set-up is found again only by **the last key of its volume** looked up
+  (`lt`, one register a volume, updated by every look-up, kept or not: **LTN 1** [M D20B's LTN cells; refsw3 041577bb
+  `kownLast`]; a primitive's runs one after another, as the sorter drains them) [M D19: sort off a 1x2's second line, a
+  1x16's next line miss every time; d19a b 3's cut sprite set up once, not run by run; sorted, a multi-line primitive is
+  shaded in a few vertical visits, docs/timing.md 17.7]. It holds one of **`P2_TSP_TIDS` 16 places** from its look-up to
+  its runs' last read and one of **`P2_TSP_TROWS` 11 rows** from the time p2_tsp_pfetch takes its job (a job is offered
+  only with a row free) to the same last read (the set-ups done ahead of the run shaded: ~11, REPORT table 23 / D19 d19a
+  0x101 11.2, the 32-wide block kept under ERV; 12 rows gave 12.2); a place and its row are freed when its pin count
+  returns to 0. The last-key register does not hold the place: the key found again after its place was freed is set up
+  again as a **refill** (job `rf`: the planes once more, no K-OWN write, the copy its last set-up took, below) [M D19 d19s
+  1x8 0x10101: with the place held the twin (the background alone) was one set-up short, 75.4 / 92.5 against the
+  console's 74.1 / 91.4 clk a sprite; refilled 74.7 / 91.9]. One-line primitives never touch the kept slots, so H and W
+  survive any number of them. A run that needs both volumes looks vol 0 up first (refsw3's order).
+- **The overtaking's reach** (`P2_TSP_OT_REACH` 15) counts only the runs waiting on a **not-kept** set-up; a waiting kept
+  miss does not count [M D19 family 1 pos 3: H / W pass 16.3 / 15.7 / 15.8 with the new one at x 31 kept (ERV); the RTL
+  exactly this; counting every waiting run gave 13.7 .. 14.0].
+- **K-OWN** (PLAN D20 (1) "As decided"; refsw3 041577bb `kownReg` / `KownLookup`): **one last-offset-colour register**,
+  `kown_reg` in p2_tsp_setup, written when the setup accepts a job (`take`) whose ISP word has Texture and Offset, with the
+  set-up's offset fallback (`Ofs[vsel].fallback`, all four channels); the same set-up stores the register's value **before**
+  its own write in its header (`hdr.kown`, 32 bits), and p2_pp_shade lights a pixel without Texture && Offset (a bump map's
+  light, vertex fog's alpha) with its run's `hdr.kown`. Set-ups are accepted in look-up order (the store's job queue, one
+  job a set-up), which is the runs' queue order, so the register sees refsw3's sequence of setters; a hit re-uses the
+  header and so the copy taken at its set-up [M D20 (1), D20B: the console's W reads line 0's last setter on every line
+  sort off and 0x101, and the setter before each re-set-up with the cache bypassed]. A refill writes nothing and stores
+  `kl_copy[vsel]`, the copy its volume's last accepted set-up took (that was its own key's: no other key of the volume was
+  looked up in between; refsw3 `kownLast.copy`). The register persists across renders (power-on 0; the tile testbench
+  loads a capture's value through `kr_we`), like refsw3's static.
+- **SPAN_SORT_CFG bit 16** (the TSP cache bypassed, `cache_off`): no run takes a kept slot [M D19 0x10101: W set up again
+  once a sorter window; nothing hits ahead of a miss].
+- The job queue to the parameter fetch holds one job a place (`JOB_N` = 32: never full). The RAMs (header, K, the four
+  plane banks) have 28 entries: kept rows 0 .. 16, transient rows 17 .. 27 (`P2_TSP_SIDX_BITS` 6); the header is 32 bits
+  wider (`kown`); a job carries `rf`. The pin counts are `$clog2(2 (QN + P2_PXQ_RUNS + 16) + 1)` bits a place.
+- What it gives (`make timing T=setup`: gate_setup.py, gate_d19.py, gate_kown.py): T6's period tables, miss costs, re-miss
+  and keeping across entries; T6's and D19's hot / cold (H and W never miss, the new ones overtaken min(k, 15)); D19 family
+  7 (kept: the TA's bit); the 16 kept slots; survival; the extents; the look-ahead ~11 (gated); the order's pixels the
+  probe covers (the stuck alpha against the console); K-OWN's readers against the console in every configuration (D19
+  family 4, D20, D20B). Outside tolerance and put to the owner as D22 ((a): reported, gated in MT5): the sorted sprite
+  cells beyond 1x4, their cuts, the 2x8 DCalcCtrl addition and the look-ahead cells with a block in use (run start's
+  per-run cost and the transient rows' occupancy by in-use primitives).
+
 #### 3.7.2 `p2_tsp_pfetch`: TSP parameter fetch
 
 **Function.** Owns tsp §2.2 (tile.cpp `GetFpuEntry`, `decode_pvr_vertices` / `decode_pvr_vertex`).
@@ -1539,6 +1610,13 @@ word request a clock to C3, at most `PF_OUT` 8 outstanding, the responses in ord
 vertices 0 and 1 on the way out; a FIFO of `PF_AHEAD` 2 fetched primitives to the setup, so the next job's fetch runs
 beside a setup. The address is the full PARAM_BASE + param_offs x 4 (GAP isp §3.3), 24 bits (p2_mem drops bit 23: the
 8 MB view). An untextured primitive is 3 + 3 x 4 = 15 words, a textured offset one 3 + 3 x 7 = 24.
+
+**As built (MT4).** Two primitives in assembly (`PF_ASM` 2 [G]): once a job's last word is asked for, the next job's
+header is asked for into the other assembly buffer while the first one's words come back (each request carries its
+buffer); the buffers complete in job order into the FIFO of `PF_AHEAD` 2. The response latency is paid once a primitive,
+not twice, so the fetch (15 / 21 / 24 words) stays below the setup's 39 / 48 / 64: with one job at a time (M9-MT3) it
+was the TSP's limit (97 % busy on 1x1 quads; the offsets-dropped triangles 51.5 a seen triangle against the console's 48:
+the mutant `fetch-one-job`).
 
 #### 3.7.3 `p2_tsp_setup`: plane setup and mip K
 
@@ -1566,7 +1644,9 @@ part). Per job `(tag, vsel)`:
 - `K8` (`p2_fp8_t` + special flags).
 - The ISP, TSP and TCW words of the selected volume.
 - Fallbacks: v3's colour and offset per channel as sent, scaled for intensity, 8 bytes. These are also the bump
-  light and `offsKept`'s value.
+  light and, for a setter, K-OWN's value.
+- `kown` (32 bits, MT4 after D20 (1)): K-OWN's register as this set-up found it (§3.7.1), the offset colour of its
+  pixels without Texture && Offset.
 - Flags: textured, offset, gouraud, two_vol, intensity, and `ofs_zero`.
 
 **Offset planes dropped** [M tim §3.7 vol2off, offs3: "+16 a triangle and +2.1 a run disappear"]. When every offset
@@ -1649,6 +1729,30 @@ bump map's measured 49 runs the textured class's program, M10's fix of this line
 - Clocks in M9's testbench (VR_LAT 8, run start holding ~18 %, the reader taking every word of every run): 47.8
   clocks a setup job, 39.0 from a job's accept to its last store write.
 
+**As built (MT4, PLAN D16 / D17 (a); docs/timing.md 16).** **The plane sequence**: a job takes a sequence whose length is
+set by class and is the same in every list (T7b): the base part, `P2_TSP_SEQ_BASE` clocks; the planes the class sets up
+(untextured 5: 1/w and the colours; textured 7: + U, V, also with the offset planes dropped; offset 11), one slot each of
+ceil(13 / `P2_TSP_NM`) = 4 clocks on the shared multipliers (a plane's 13 products; not fitted), counted only in clocks
+run start leaves the ALU (`hold` holds a slot as it holds a program step); then the textured step `P2_TSP_SEQ_TEX`, the
+bump-map step `P2_TSP_SEQ_BUMP` (a textured volume whose TCW is a bump map) and the DCalcCtrl 1 step `P2_TSP_SEQ_DCALC`
+(ISP word bit 20, every class). The four sizes have no operation in refsw3's graph and are fitted once (`make timing-fit
+T=setup`) on T7's opaque 39 / 48 / 49 / +5: **19 / 1 / 1 / 5**. The microprogram (the values) runs from the accept as
+before and fits inside the sequence for every class (its 20 .. 45 steps against 39 .. 69); the job ends, and the next one
+is accepted, at the later of the sequence's last clock and the program's last step. MipSelect's K is in the program only,
+so mipmapping adds nothing (T7's +0 [M], share2: K beside the shared arithmetic). Lengths: untextured 39, textured 48,
+offset 64, offsets dropped 48, bump 49, +5 with DCalcCtrl 1. The die: §3.12 MT4 (12 TSP setup FPU: the sequence is
+control, no RAM).
+
+**As built (MT4 after D21 (a), 2026-12-13; docs/timing.md 20).** Each plane slot is split: its **measured part** on the
+shared multipliers (SQ_PS; `p2_tsp_sh_plane` in p2_tsp_pkg: share2's column paced by untextured run starts [M], untextured's
+five planes 3 3 3 2 2 = 13 against 12.9, U / V 1 1 against 1.4, the offset colour's four 2 2 2 3 = 9 against 8.8; not
+fitted), then the rest of the slot on the setup's own path (SQ_PO); DCalcCtrl 1's step has 1 clock on the shared multipliers
+(SQ_XS, `P2_TSP_SH_DCALC`: share2's 1.0 / 1.4) and 4 on the own path. A shared part **holds the multipliers against run
+start** (output `alu_own`, into p2_tsp_rstart: its products wait), because share2 is what a setup takes out of a line paced
+by run starts; so the sequence runs every clock and is the class's fixed length (39 / 48 / 64 / 48 / 49, +5) whatever run
+start does, and the program (the values) issues a step every clock on the setup's own issue (run start's products are a
+separate 16 x 13 array, 3.7.4). The die: §3.12 MT4 (control only: a 3-bit phase, a plane index, no RAM).
+
 #### 3.7.4 `p2_tsp_alu`: the shared arithmetic unit
 
 **Function.** Implements no rule of its own. It is the num H5, H6, H10, H8 and H11 instances that setup and run start
@@ -1661,7 +1765,8 @@ use:
 **Interfaces.** Two issue ports (setup, run start) with a grant. Results go back in order per port.
 
 **Cycle.** [I tim §3.8] ~4 products a clock.
-- Arbitration [G]: run start first, setup's plane part takes the free slots.
+- Arbitration [G]: run start first, setup's plane part takes the free slots. **Superseded by MT4 after D21 (a)**: the setup's
+  shared parts (share2's measured part a plane slot) hold the multipliers and run start's products wait (`alu_own`, 3.7.3).
 - The multiplier count cannot be told from timing (GAP T7).
 
 **As built (M9, `rtl/v1/tsp/p2_tsp_alu.sv`).** `P2_TSP_NM` 4 multipliers, `P2_TSP_NA` 4 adders, one reciprocal and the
@@ -1759,7 +1864,7 @@ units that own them:
 | P2 divide | `p2_pp_div` | `den = W` (the 1/w value): `DenominatorSeen`, the zero rule, `recip_mant` (512 x (t 18, n 9) ROM generated from the header, num H13). **One reciprocal a pixel**, shared by all quotients. Quotients U, V, base x4, offset x4 (16x17 multiplier, floored at 17 fraction bits). Mip `w = Divide(1, W)` (tsp §6, num H13). |
 | P3 colour, coordinate, level | `p2_pp_col`, `p2_pp_mip`, `p2_tex_coord` | ColorRounded (num H15, max 65535 then the `>> 8` multiply and 255 clamp of InterpolateBase); UseAlpha; offset colours (tsp §7). Mip `w8`, `ww`, `d`, level, `k`; mipChoose (pass B +1, 1x1 clamp, raster level 0, SupSample finer) (tsp §8.2-8.3). TexCoordFixed / CoordKeep, half texel, mip coordinate, declared V, clamp below 0, texel and 5-bit weights, ClampFlip (tsp §9.1). |
 | P4-P6 texture | `p2_tex_addr`, `p2_tex_cache`, `p2_tex_decode`, `p2_tex_filter` | §3.8 |
-| P7 shade | `p2_pp_shade` | BumpMapper (tsp §12, SIN / COS ROMs from the header), ColorCombiner + offset (tsp §13), `offsKept` (tsp §14). `offsKept` is **one register in this stage**: read and loaded here, in pixel order, so its value follows the TSP order (tsp §3.4) [I tim §4 item 9]. |
+| P7 shade | `p2_pp_shade` | BumpMapper (tsp §12, SIN / COS ROMs from the header), ColorCombiner + offset (tsp §13); a pixel without Texture && Offset takes its run's header copy `hdr.kown` (K-OWN, §3.7.1; tsp §14's offsKept as refsw3 041577bb has it: taken at the set-ups, not in pixel order) [M D20 (1)]. |
 | P8 fog | `p2_pp_fog` | Colour clamp, table fog (FOG_TABLE read here: shading-time values), table mode 2, vertex fog (tsp §15); trilinear fade of the finished colour (tsp §16). |
 | P9 SupSample | `p2_pp_ss` | Accumulates the 4 points: `((c0 + c1) >> 1 + (c2 + c3) >> 1) >> 1` (tsp §18). Without SupSample it passes through. |
 | P10 blend | `p2_pp_blend` | The stuck-alpha register (`tspAlphaStuck`, tsp §19.3: set after a pixel of a setter, cleared after an `eoe` item, refsw3 `ClearFpuCache`); alpha test (tsp §19.1); BlendingUnit (tsp §19.2): `src = SrcSelect ? buffer2[idx] : colour`, `dst = DstSelect ? buffer2[idx] : buffer1[idx]`, then the write to `DstSelect ? buffer2 : buffer1`. The write is suppressed for run-only pixels (`ro`: both buffers keep their words, refsw3 keepRes) and when SrcSelect && DstSelect. |
@@ -1772,9 +1877,9 @@ It is control, not numbers.
 - **Blend read-modify-write.** Consecutive pixels can hit the same `idx`: TR_PRESORT puts primitive k's last pixel and
   k+1's first pixel at the same place, one clock apart. The P10 read is then forwarded from the P10 write [I: no
   stall is measured]. PLAN M11 has a mutant with the forward off.
-- `offsKept` and `tspAlphaStuck` are single-stage registers. The per-pixel order of tsp §3.4 holds because pixels
-  pass P7 and P10 in TSP order.
-- Run-only pixels still count for `offsKept`, stuck alpha and `shaded` (tsp §19.4).
+- `tspAlphaStuck` is a single-stage register. The per-pixel order of tsp §3.4 holds because pixels pass P10 in TSP
+  order. (The offset colour is K-OWN's set-up copy since MT4's D20 (1), §3.7.1: no pixel-order register.)
+- Run-only pixels still count for stuck alpha and `shaded` (tsp §19.4).
 
 **Cycle.**
 - **B = 1035 clk for 1024 px in 32 runs** [M timemeas, REPORT "Fixed costs of a tile"] is where "1.01 clk/px" comes from. In this
@@ -1821,10 +1926,10 @@ choices it left open:
   p2_pp_ss (combinational, with its keeping registers) into p2_pp_blend's P9 register, P10 the blend and the write,
   P11 the feedback queue. A point carries `p2_pp_pt_t` (its control, the base and offset colours, W, the level and k,
   TexCoordFixed's U, V) to P7; the colours after.
-- **P7 offsKept** is one register in p2_pp_shade, loaded by a non-null point of a volume with Texture && Offset (its light:
-  the header's `ofs_fb`) as it leaves P7, read by every point there (pixel order, tsp 3.4); no reset (it outlives renders
-  and resets; the testbench loads a capture's value through `ok_we`). The mutant that loads it at P0 instead is caught
-  (offspersist).
+- **P7's offset colour** for a point without Texture && Offset is its header's `kown` (K-OWN, §3.7.1: the register of
+  p2_tsp_setup as the run's set-up found it; MT4 after D20 (1) replaced M11's pixel-order register `offsKept`). The
+  mutants that write the register for an untextured or an offset-less set-up, or drop the copy, are caught
+  (offspersist; tb/tsp_tile/mutants.txt kown-*).
 - **P9**: SupSample's four points (0, 0), (1, 0), (0, 1), (1, 1) in P0's order; c0, then the first row's sum, then c2
   kept; the fourth leaves the pixel with its control (the run's last, eop, eoe are on it).
 - **P10**: the tile-buffer words are read as a point enters the P9 register (buffer 1 always, buffer 2 when SrcSelect
@@ -2194,6 +2299,21 @@ rule 9, agents/dc_powervr/NOTES.md):
 | `ev_tsp` / `ev_vid` held while ctl is busy (`p2_core`) | none (logic) | - | the die says nothing |
 | the timing tap's at-ISP snapshot (`` `ifndef SYNTHESIS ``) | - | simulation only | - |
 
+**MT4** (PLAN MT4) changes the SRQ's issue, adds a second primitive buffer to the TSP's parameter fetch and a sequencer to
+the setup, and (reworked on D19 (c)) two kinds of store entries, deeper store RAMs and a row-31 bit in the ISP, and no
+grouping or module boundary; the die check (PLAN 0 rule 9, agents/dc_powervr/NOTES.md):
+
+| unit (MT4) | die block | agrees | departs, or the die says nothing |
+|---|---|---|---|
+| `p2_tsp_store`'s SRQ: a compacting queue (32 runs unchanged) and the issue's reach counter | 5 / 7 (low) | logic only (the queue's places were flip-flops already, M9) | the die says nothing |
+| `p2_tsp_store`'s job queue: 2 -> 32 jobs (one a store place: 32 x 38 bits) | 5 (low) | a field beside the entries (the job is the entry's key and place) | the die says nothing |
+| `p2_tsp_store`'s RAMs (MT4 after D19 (c)): 16 -> 28 entries (16 kept + 12 transient rows: header, K and four plane banks); after D20 (1) 28 (17 kept rows behind 16 key slots + 11 transient rows) and the header 32 bits wider (`kown`) | 5 TSP parameter cache (four equal SRAMs, low) | the four equal banks kept; deeper, not wider; the header's word is not one of the four banks | the die shows the macros' area, not their depth; T6 / D19 / D20B decide (16 kept keys, ~11 ahead); the 17th row is a deadlock guard [G]; refsw3's fpuCache has 32 |
+| `p2_tsp_store`'s transient places (16: pin count, row, tag for the check), last-key registers (2) | 5 (low) | flip-flops beside the entries | the die says nothing |
+| `p2_isp_buf`'s `k_bot` (32 x 32 flip-flops beside tagA), `p2_rdesc_t.bot` and `p2_rs_t.keep` (+1 bit in the descriptor and at every run-stream hop), RowRange's bottom-most corner | ISP tag buffer / setup (ARCHITECTURE 3.12 M6-M7) | a bit beside the tag; a compare in the setup | the die says nothing about a per-pixel flag; D19 and offspersist decide (a corner at the bottom edge) |
+| `p2_tsp_pfetch`'s second assembly buffer (2 x (5 + 24) words of 32 bits, 1.9 Kbit, flip-flops) | 13 parameter fetch / 5 (low) | a small double buffer in the fetch | the die shows no macro for it; T6 / T7 decide (the fetch must stay below the setup) |
+| `p2_tsp_setup`'s plane sequence (a phase and an 8-bit count) | 12 TSP setup FPU (low) | control only, in the setup | the four fitted sizes have no visible block; the die says nothing |
+| `p2_tsp_setup`'s shared / own split of each plane slot and `alu_own` to run start (MT4 after D21 (a): a 3-bit phase, a plane index) | 12 TSP setup FPU beside the shared arithmetic (low) | control only; the shared multipliers stay one unit shared by setup and run start | the die says nothing about the arbitration; share2 decides |
+
 ## 4. Ordering and hazards: the observable orders and the mechanism that keeps each
 
 | observable order (spec) | mechanism |
@@ -2204,7 +2324,7 @@ rule 9, agents/dc_powervr/NOTES.md):
 | phases of an entry strictly ordered (isp §1 item 4) | ctl's phase sequence, walk-done (pipeline empty) before SHADE, `cut_done` before overwrite |
 | PT / TR passes iterate (isp §1 item 5) | PT: wait for PASS_DONE. TR autosort: `more` is ISP-local, so no wait |
 | passes and tiles do not mix in the sorter (tsp §3.2) | the epoch in the sorter's key (§3.6) |
-| run order changes the TSP's carried state only (isp §1 item 6, tsp §3.4) | the sorter's deterministic rule and emit condition. `offsKept` and stuck alpha are single-stage registers in P7 and P10 |
+| run order changes the TSP's carried state only (isp §1 item 6, tsp §3.4) | the sorter's deterministic rule and emit condition. stuck alpha is a single-stage register in P10; the offset colour is K-OWN's set-up copy (§3.7.1) |
 | state carries between entries whatever their tile (isp §1 item 7) | one ISP buffer set, never cleared except by CLEAR |
 | two tile buffers swap per written entry (tsp §17.1) | p2_tbuf actions at the next entry's first item, in order with the pixels |
 | blend read-modify-write per pixel in TSP order | the P10 forward |
@@ -2261,10 +2381,13 @@ rule 9, agents/dc_powervr/NOTES.md):
 | flags instead of marker items | flags | [I] ispq fit (§3.5) | T3 |
 | `ENT_N` (`p2_entq`) | 32 | [G] | T3 |
 | sorter emit / fill per clock; emit condition | 1 / 1; full or oldest epoch closed | rates [G]; a full window at a tile's start [M] (MT3: the order scenes fail without the condition; wait or TSP back-pressure: T5) | T5 |
-| `SRQ_N` | 32 | [G] | T6 |
-| `STORE_N`, replacement, pin extent, `STORE_KEEP` across entries | 16, FIFO, to P10, kept | [M] / [G] | T6 |
-| `ALU_NM`, `ALU_NA`, `L_*` (TSP), arbitration | 4, 4, 1 / 2 / 2 (M9: lengths UNTEX 20, TEX 26, TEX_O 39, +5 for K, +1 for DCalcCtrl 1; none of the sweep reaches 39 / 48 / 64), run start first (a held step) | [I] / [G] | T7, MT4 |
-| `JOB_N` (store to pfetch), `PF_OUT`, `PF_AHEAD` (TSP fetch) | 2, 8, 2 (M9) | [G] | T6 |
+| `SRQ_N`, `OT_REACH` (MT4) | 32, 15 | [G], [M T6] (without the reach TM_ORDER scene 14 is overtaken once; an SRQ of 64 instead moved MT2's runs left) | T5, T6 |
+| `STORE_N` (kept), replacement, pin extent, `STORE_KEEP` across entries, overtaking | 16, FIFO, to P10, kept, the oldest ready passed run (MT4) | 16 and kept [M T6, D19 part 3]; the replacement [G] (D19: no policy separated); the issue rule [M T6 / D19 hot / cold] | done (MT4) |
+| which set-ups are kept (MT4 after D19 (c)) | a corner at or below the tile's bottom edge (`keep`); SPAN_SORT_CFG bit 16: none | [M D19 family 7, family 1 per 2 / 4, 0x10101; offspersist] | done (MT4) |
+| `TIDS`, `TROWS`, the transient match (MT4 after D19 (c), D20 (1)) | 16 places, 11 rows, the last key of its volume (LTN 1, a refill once its place is freed), the reach over not-kept waits | [M T6 / D19 hot / cold: ~15 waiting; D19 family 1 pos 3], [M REPORT table 23, D19 d19a: ~11 ahead], [M D19 d19s 1x8 0x10101: the refill], [M D19 sorted rows, d19a b 3; D20B's LTN cells: 1, not 2] | done (MT4) |
+| `ALU_NM`, `ALU_NA`, `L_*` (TSP), arbitration | 4, 4, 1 / 2 / 2 (M9: lengths UNTEX 20, TEX 26, TEX_O 39, +5 for K, +1 for DCalcCtrl 1; none of the sweep reaches 39 / 48 / 64), run start first (a held step); MT4 after D21 (a): the setup's shared parts (share2's measured part: 13 / +2 / +9 a class, DCalcCtrl 1) hold the multipliers against run start | [I] / [G]; [M share2] | T7, MT4 (D22: run start's per-run cost, MT5) |
+| `JOB_N` (store to pfetch), `PF_OUT`, `PF_AHEAD`, `PF_ASM` (TSP fetch) | 32 (one a store place, MT4), 8, 2, 2 (MT4) | [G] (never full) / [G] | done (MT4) |
+| `SEQ_BASE`, `SEQ_TEX`, `SEQ_BUMP`, `SEQ_DCALC` (the setup's plane sequence, MT4); the plane slot | 19, 1, 1, 5 (fitted once on T7's 39 / 48 / 49 / +5); ceil(13 / `ALU_NM`) = 4 | fit (rule 6: reported) / [M T7: offset 64] | done (MT4) |
 | `PXQ_PIX`, `PXQ_RUNS`, position | 256, 48, before texturing (as built M10: `P2_PXQ_PIX`, `P2_PXQ_RUNS` in p2_tsp_pkg); MT2: `PXQ_PIX` **192** (fitted), `PXQ_RUNS` 48 (fitted MT2 round 2: >= 24 pinned, 48 kept on the tie; its 1-pixel point is TSP-bound in the RTL, docs/timing.md 13.3) | [M] ispq + spanahead, fitted | MT2 (fit), T7; spanahead at MT5 / MT6 |
 | VRAM arbitration order (MT2) | C0 > C5 > C4 > C3 > C2 > C1 (C5 first before MT2) | [G]; [M] ispq (the 0888 lead equal to the 565 one) | T14 |
 | `D_PP`: the pass drain | 11 (the P0-P10 depth; as built M10: the drain ended at P3's exit, 3 stages; M11: at P10's exit, 11 stages, and none after a TR_PRESORT pass, §3.7.7 As built (M11)) | [M] B = 1035 | MT6 (fit) |
@@ -2344,7 +2467,7 @@ rule 9, agents/dc_powervr/NOTES.md):
 | 3.1 | span generation | isp_cut | M7 |
 | 3.2 | span sort | sort | M8 |
 | 3.3 | pixel order in a span | pp_issue | M10 |
-| 3.4 | observable order | pp_shade (`offsKept`), pp_blend (stuck), §4 | M11, MT3 |
+| 3.4 | observable order | pp_blend (stuck), §4; the offset colour: K-OWN at the set-ups (§3.7.1) | M11, MT3, MT4 |
 | 4.1-4.5 | plane setup, sums, division, det 0 / perp mean, colour planes, dropped offset planes (§3.7.3 table) | tsp_setup (H5, H6, H8, H10) | M9 |
 | 4.6 | intensity shadow | tsp_setup | M9 |
 | 5.1 | `seen` | tsp_rstart (H4) | M10 |
@@ -2362,7 +2485,7 @@ rule 9, agents/dc_powervr/NOTES.md):
 | 11 | filtering | tex_filter | M11 |
 | 12 | bump mapper | pp_shade | M11 |
 | 13 | colour combiner | pp_shade | M11 |
-| 14 | offset colour, `offsKept` | pp_shade | M11 |
+| 14 | offset colour, `offsKept` (K-OWN since MT4: the setup's register, the header's copy) | pp_shade, p2_tsp_setup | M11, MT4 |
 | 15 | colour clamp, fog | pp_fog, regs (FOG_TABLE) | M11 |
 | 16 | trilinear fade | pp_fog | M11 |
 | 17.1 | tile buffers, swap, write-out logic | tbuf | M12 |
@@ -2429,7 +2552,8 @@ rule 9, agents/dc_powervr/NOTES.md):
 | `TexOffsetGen`, `TexAddressGen`, `TexStride`, `VQIndexAddress`, `twop` | tex_addr |
 | `TextureFetch`, `DecodeTextel`, `ExpandToARGB8888`, `YUV422` | tex_cache (fetch), tex_decode |
 | `TextureFilter` | tex_filter |
-| `BumpMapper`, `bumpLight`, `shade`, `ColorCombiner`, `offsKept` | pp_shade |
+| `BumpMapper`, `bumpLight`, `shade`, `ColorCombiner` | pp_shade |
+| `kownReg`, `KownLookup`, `KownRenderStart` (041577bb) | p2_tsp_setup (the register, the copy), p2_tsp_store (kept / LTN 1 / FIFO, the flush) |
 | `FogUnit`, `LookupFogTable`, `fade` | pp_fog |
 | SupSample block of `PixelFlush_tsp` | pp_issue, pp_ss |
 | `tspAlphaStuck`, `BlendingUnit`, `BlendMul`, `BlendCoefs` | pp_blend |

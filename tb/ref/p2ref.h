@@ -6,7 +6,7 @@
 // L2 code: compiled with refsw3-offline's FLAGS / INC / DEF (parsed from $(NULLDC3)/refsw3-offline/build.sh by the
 // Makefile, plus -DRenderCORE=RenderCORE_sw and -I$(REFCORE)), so that the numbers are refsw3-offline's.
 //
-// How the API maps onto the tree at refsw3 4f3efe15 (PLAN 1.1's list was written before; where they differ the tree
+// How the API maps onto the tree at refsw3 041577bb (PLAN 1.1's list was written before; where they differ the tree
 // is followed):
 //   - one entry is begun with begin_entry() (RenderCORE's ClearFpuCache and tilePixelsShaded = 0);
 //   - the punch-through phases are refcore's: pt_initial (PeelBuffersPTInitial), pt_begin(chunk size) (ptChunking on,
@@ -49,7 +49,7 @@ void set_vram32(uint32_t addr, uint32_t w);
 
 // ---- the core between renders (refcore_glue.cpp) --------------------------------------------------------------------
 // every state of refcore that outlives a render, to what a new refsw3-offline process has: the tile buffers and which
-// is which, offsKept, the ISP buffers, the FPU cache, the PT counters, MoreToDraw, OpInPt
+// is which, K-OWN's register (its store and last keys emptied), the ISP buffers, the FPU cache, the PT counters, MoreToDraw, OpInPt
 void reset_core();
 // RenderCORE_sw, refcore's own whole render (the glue's control: -DRenderCORE=RenderCORE_sw)
 void render_core();
@@ -126,8 +126,8 @@ void set_isp_pixel(int idx, const IspPix& p);
 uint32_t color(int buffer, int idx);        // buffer 1: colorBuffer1 (being shaded), 2: colorBuffer2
 void set_color(int buffer, int idx, uint32_t w);
 int tile_buffer_sel();                      // 0: colorBuffer1 is colorBufferStore[0] (NextTileAccumulationBuffers swaps)
-Color offs_kept();
-void set_offs_kept(Color c);
+Color kown_reg();                           // K-OWN's last-offset-colour register (refsw3 041577bb kownReg)
+void set_kown_reg(Color c);
 bool alpha_stuck();
 
 // ---- M11 (make tsp-tile) ----------------------------------------------------------------------------------------------

@@ -44,7 +44,9 @@ void reset_core()
     MoreToDraw = false;
     memset(fpuCache, 0, sizeof(fpuCache));
     tspAlphaStuck = false;
-    offsKept = { 0 };
+    kownReg = { 0 };                // K-OWN's register (refsw_tile.cpp): zero in a new process
+    kownRead[0] = kownRead[1] = { 0 };
+    KownRenderStart();
     PlaneStepper3::SpanStart = 0;
     PlaneStepper3::superActive = false;
     PlaneStepper3::superHx = PlaneStepper3::superHy = 0;
@@ -275,8 +277,8 @@ void set_isp_pixel(int i, const IspPix& p)
 uint32_t color(int buffer, int idx) { return buffer == 2 ? colorBuffer2[idx] : colorBuffer1[idx]; }
 void set_color(int buffer, int idx, uint32_t w) { (buffer == 2 ? colorBuffer2 : colorBuffer1)[idx] = w; }
 int tile_buffer_sel() { return colorBuffer1 == colorBufferStore[0] ? 0 : 1; }
-Color offs_kept() { return offsKept; }
-void set_offs_kept(Color c) { offsKept = c; }
+Color kown_reg() { return kownReg; }
+void set_kown_reg(Color c) { kownReg = c; }
 
 // ---- M11: PixelFlush_tsp's lambdas through their verbatim copies (tb/tsp_tile/ref_copies_tile.h), on an entry made of
 // the volume's words (volume 0: InVolume false, two_voume_index 0), as the dispatch would bind PixelFlush_tsp's names

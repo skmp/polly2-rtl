@@ -1,4 +1,4 @@
-// p2_pp_plane: the pixel pipe's P1, the plane values (PLAN M10; ARCHITECTURE 3.7.7 P1; tsp 5.3-5.5 at refsw3 4f3efe15:
+// p2_pp_plane: the pixel pipe's P1, the plane values (PLAN M10; ARCHITECTURE 3.7.7 P1; tsp 5.3-5.5 at refsw3 041577bb:
 // pvr_tsp_plane.h PlaneT::Value from the integer k on, refsw_tile.h PlaneStepper3::Val; num H12a). Per plane of the point's
 // volume:
 //

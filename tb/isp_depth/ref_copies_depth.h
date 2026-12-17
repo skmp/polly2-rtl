@@ -2,7 +2,7 @@
 // "copies", M3; the marker format is tb/ref/ref_copies.h's; tools/check_ref_copies.sh re-extracts every copy and fails on
 // drift):
 //
-//   depth-plane   pvr_isp_depth.h DepthTileT::Setup L343-426 at refsw3 4f3efe15: the inputs, the ranged operations
+//   depth-plane   pvr_isp_depth.h DepthTileT::Setup L343-426 at refsw3 041577bb: the inputs, the ranged operations
 //                 (limit, mul, addRule, add, subC, addE), the edges, a, b, c and the determinant with Perpendicular
 //
 // DepthTileT keeps none of these (they are locals of Setup); its own Setup, At and StoredDepth are the reference of

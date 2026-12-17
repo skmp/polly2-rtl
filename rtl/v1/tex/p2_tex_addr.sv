@@ -1,4 +1,4 @@
-// p2_tex_addr: the pixel pipe's P4, texel addresses (PLAN M11; ARCHITECTURE 3.8; tsp 9.1-9.4 at refsw3 4f3efe15:
+// p2_tex_addr: the pixel pipe's P4, texel addresses (PLAN M11; ARCHITECTURE 3.8; tsp 9.1-9.4 at refsw3 041577bb:
 // refsw_tile.cpp TextureFilter (from the half texel to the four fetches), ClampFlip, TexStride, TexAddressGen,
 // TexOffsetGen, MipPoint, fBitsPerPixel, VQIndexAddress; TexUtils.h twop). From the P3 register's coordinates (tu, tv:
 // p2_tex_coord) and mipChoose's level, four taps in TextureFilter's order, each a 64-bit word address:

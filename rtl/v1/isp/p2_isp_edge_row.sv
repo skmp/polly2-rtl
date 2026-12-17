@@ -1,6 +1,6 @@
 // p2_isp_edge_row: one edge's row stage and its 32 lanes: the inside mask of tile row j (ARCHITECTURE 3.4.5 "edge lanes",
 // "the big-edge walk"; isp 8.4a, 8.4b, 8.5; refcore pvr_isp_edge.h InsideOrdinary L306, RowMask L322, Walk L397,
-// Inside L440 at refsw3 4f3efe15). Every value is on the edge's one grid, in half units of 2^unit (2^102 for a big
+// Inside L440 at refsw3 041577bb). Every value is on the edge's one grid, in half units of 2^unit (2^102 for a big
 // edge): the lanes take a base and decide with the step tx and the threshold z = zero2 = 2^zsh.
 //
 // Row stage, r = t0 + j ty (the raster's accumulator):

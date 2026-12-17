@@ -1,6 +1,6 @@
 // p2_isp_edge_cross: sw(Sub(sw(Mul(a1, b1)), sw(Mul(a2, b2)))), the swamped cross term of the edge unit: EdgeWinding's
 // e(j, k) = x_j y_k - x_k y_j (a1 = x_j, b1 = y_k, a2 = x_k, b2 = y_j) and EdgeTile::Setup's c = xb ya - xa yb
-// (refcore pvr_isp_edge.h L117-118, L184-185 at 4f3efe15; isp 7.1, 8.3). Every product and the difference that reach
+// (refcore pvr_isp_edge.h L117-118, L184-185 at 041577bb; isp 7.1, 8.3). Every product and the difference that reach
 // 2^128 swamp the rest (H7a): dreamcast-tests pvr-tests/faredge_cmax (4,800 of 4,800 tiles: the product that counts,
 // two of one sign cancelling), faredge_m131 and faredge_cull (the determinant). SW = 0 is plain Winding's cross term
 // (no swamp; edge.h L86-92), whose only use is the bad flag (not built: p2_isp_edge_det). Combinational.

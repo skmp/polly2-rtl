@@ -1,13 +1,12 @@
-// p2_pp_shade: the pixel pipe's P7 shade (PLAN M11; ARCHITECTURE 3.7.7 P7; tsp 12, 13, 14 at refsw3 4f3efe15:
-// refsw_tile.cpp PixelFlush_tsp's `shade` and `bumpLight` lambdas and its offs / offsKept lines, ColorCombiner,
+// p2_pp_shade: the pixel pipe's P7 shade (PLAN M11; ARCHITECTURE 3.7.7 P7; tsp 12, 13, 14 at refsw3 041577bb:
+// refsw_tile.cpp PixelFlush_tsp's `shade` and `bumpLight` lambdas and its offs line, ColorCombiner,
 // BumpMapper, BlendMul). From the P6 register (the point, its base and offset colours, the texel):
 //
 //   offs        the pixel's offset colour: with Texture and Offset the interpolated one (InterpolateOffs, P3), for a bump
-//               map the light; otherwise the kept one, offsKept
-//   offsKept    ONE register in this stage, read and loaded in pixel order (the TSP's order, tsp 3.4): a point of a
-//               volume with Texture and Offset loads its light (the third vertex's offset colour as sent, the entry's
-//               fallback bytes, scaled for an intensity shadow); kept across tiles, renders and the core's soft resets
-//               (zero at power-on, `rst`) [offspersist: 293 of 299 cells and more on every page; bumplight]
+//               map the light; otherwise K-OWN's copy, the entry header's `kown` (refsw3 041577bb kownRead: the
+//               last-offset-colour register as the entry's set-up found it, p2_tsp_setup; no state in this stage, so
+//               the pixels' order does not matter to it) [D19 (c), D20 (1) second probe: TM_D19 / TM_D20 / TM_D20B;
+//               offspersist; bumplight]
 //   bump map    (Texture, the volume's TCW format 4) BumpMapper on the texel's R (low byte) and S (high byte) under the
 //               light K1 = A, K2 = R, K3 = G, Q = B of offs:
 //                 a = |R - Q|, x = a & 63 (quadrants 0, 2) or 63 - x (1, 3), t3 = (((K3 COS[S]) >> 8) COS[4x]) >> 8,
@@ -32,11 +31,7 @@ module p2_pp_shade
   output logic          o_v,
   output p2_pp_pt_t     o_pt,
   output logic [31:0]   o_col,
-  output logic [7:0]    o_fa,         // the vertex fog's alpha (FogUnit's offs_a)
-  // offsKept: the register and a load port for the testbench (the state a capture starts from)
-  output logic [31:0]   offs_kept,
-  input  logic          ok_we,
-  input  logic [31:0]   ok_wdata
+  output logic [7:0]    o_fa          // the vertex fog's alpha (FogUnit's offs_a)
 );
   p2_pp_ctl_t c;
   assign c = i_pt.ctl;
@@ -49,7 +44,7 @@ module p2_pp_shade
   assign si      = c.hdr.tsp[7:6];
   assign bump    = texture && c.hdr.tcw[29:27] == P2_PIX_BUMP;
   assign light   = c.hdr.ofs_fb;
-  assign offs    = (texture && offset) ? (bump ? light : i_pt.offs) : offs_kept;
+  assign offs    = (texture && offset) ? (bump ? light : i_pt.offs) : c.hdr.kown;
 
   // ---------------------------------------------------------------------------------------------- BumpMapper
   logic [7:0] sin_s, cos_s, cos_x;
@@ -127,13 +122,5 @@ module p2_pp_shade
       o_col <= col;
       o_fa  <= bump ? 8'd0 : offs[31:24];
     end
-    // offsKept: zero at power-on (rst; refsw3's static starts at 0, offspersist: "about zero after the console was
-    // switched on"), then never cleared: it outlives tiles, renders and the core's soft resets (offspersist)
-    if (rst)
-      offs_kept <= '0;
-    else if (ok_we)
-      offs_kept <= ok_wdata;
-    else if (i_v && !stall && !c.null_ && texture && offset)
-      offs_kept <= light;
   end
 endmodule

@@ -1,5 +1,5 @@
 // p2_tex_coord: the pixel pipe's P3 texture coordinates (PLAN M11; ARCHITECTURE 3.7.7 P3, 3.8; tsp 9.1 at refsw3
-// 4f3efe15: refsw_tile.cpp TextureFilter's TexCoordFixed calls, num H11). The two coordinates in 1/256 texel at the
+// 041577bb: refsw_tile.cpp TextureFilter's TexCoordFixed calls, num H11). The two coordinates in 1/256 texel at the
 // texture's full size, from the divider's quotients U, V (p2_pp_div), registered with the P3 register (p2_pp_col's
 // enable); the half texel, the level's shift and the clamp below zero are P4's (p2_tex_addr), which has the level:
 //

@@ -7,8 +7,8 @@
 //     passes too (tb/tsp_tile/refcore_glue_lists_rpt.cpp routes the walk's RenderParamTags calls to the pass hook);
 //   - every pixel the pass shades, in order, through the verbatim copies of RenderParamTags' loop and PixelFlush_tsp:
 //     its index, run-only, the alpha test's outcome, and the tile-buffer write the TSP makes (buffer, value);
-//   - after each pass: offsKept, tspAlphaStuck and a hash of both buffers (to prove the recorded writes are all of them);
-//   - the buffers and offsKept at the render's start and end, and the 64-bit words the render's write-out changed (the
+//   - after each pass: K-OWN's register (not compared), tspAlphaStuck and a hash of both buffers (to prove the recorded writes are all of them);
+//   - the buffers and K-OWN's register at the render's start and end, and the 64-bit words the render's write-out changed (the
 //     texture reads that meet them make a VRAM-race render, ARCHITECTURE 3.2.1); video memory after the render (M12).
 #pragma once
 #include <cstdint>
@@ -26,12 +26,16 @@ struct Pix {
     bool ro, at, wr, wb2;       // run-only; the alpha test passed; the TSP writes; to buffer 2
     uint32_t w;                 // the word written
     uint32_t tsp;               // the volume's TSP word (the report)
+    // MT4 (PLAN D18): the pixel reads state the TSP carries from pixel to pixel in its order: tspAlphaStuck set before it
+    // in the tile (K-OWN's copy, which a bump map without the offset bit reads, travels with the set-ups: D20 (1))
+    bool ordDep = false;
+    uint32_t tag = 0;           // the primitive (MT4's report)
 };
 struct Pass {
     int rm = 0;
     std::vector<Run> runs;
     size_t pix0 = 0, npix = 0;  // its pixels in Render::pix
-    uint32_t offsKept = 0;      // after the pass
+    uint32_t kown = 0;          // K-OWN's register after the pass (the report: the RTL's set-ups run ahead)
     bool stuck = false;
     uint64_t hash = 0;          // both buffers (buffer 1 then 2) after the pass
 };
@@ -56,10 +60,10 @@ struct Render {
     std::vector<Pix> pix;
     uint32_t buf0[2][1024];     // buffers 1, 2 at the start
     int sel0 = 0;
-    uint32_t offsKept0 = 0;
+    uint32_t kown0 = 0;
     uint32_t bufEnd[2][1024];
     int selEnd = 0;
-    uint32_t offsKeptEnd = 0;
+    uint32_t kownEnd = 0;
     std::vector<uint8_t> vramPre;          // emu_vram before the render (64-bit physical order)
     std::vector<uint8_t> vramPost;         // ... and after it (M12: the write-out's result)
     std::vector<uint64_t> wrote;           // a bit per 64-bit word the render changed

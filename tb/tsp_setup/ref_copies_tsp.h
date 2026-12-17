@@ -1,4 +1,4 @@
-// ref_copies_tsp.h: MipSelect's K part (pvr_tsp_plane.h at refsw3 4f3efe15), copied VERBATIM (PLAN 1.1 "copies", num
+// ref_copies_tsp.h: MipSelect's K part (pvr_tsp_plane.h at refsw3 041577bb), copied VERBATIM (PLAN 1.1 "copies", num
 // 7.1; the marker format is tb/ref/ref_copies.h's; tools/check_ref_copies.sh re-extracts both copies on every gate run).
 // L1: pvr_tsp_plane.h only, no libswirl header, so that tools/gen/gen_tsp_prog.cpp (the graph check) and the TSP setup
 // testbench's reference (tb/tsp_setup/tsp_setup_ref.cpp) both run it.

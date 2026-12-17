@@ -1,5 +1,5 @@
 // p2_isp_edge_block: the per-tile part of EdgeTile::Setup for one edge, into p2_edge_t (refcore pvr_isp_edge.h L195-293
-// at refsw3 4f3efe15; isp 8.3, 8.5; ARCHITECTURE 2.4, 3.4.4 step 4; num 5.1).
+// at refsw3 041577bb; isp 8.3, 8.5; ARCHITECTURE 2.4, 3.4.4 step 4; num 5.1).
 //
 //   x0, y0  = FromHalves(x0h), FromHalves(y0h): the tile's first sample point (2 left + HALF_OFFSET[0])
 //   first   = sw(Add(sw(dxP y0), -sw(dyP x0)))   [covmeas rule 3: the dropped operand; faredge_cmax]

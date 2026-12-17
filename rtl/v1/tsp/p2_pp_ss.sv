@@ -1,4 +1,4 @@
-// p2_pp_ss: the pixel pipe's P9 SupSample average (PLAN M11; ARCHITECTURE 3.7.7 P9; tsp 18 at refsw3 4f3efe15:
+// p2_pp_ss: the pixel pipe's P9 SupSample average (PLAN M11; ARCHITECTURE 3.7.7 P9; tsp 18 at refsw3 041577bb:
 // refsw_tile.cpp PixelFlush_tsp's SupSample block, its last loop). A SupSample pixel's four points come from P8 in the
 // order P0 issues them, (hx, hy) = (0, 0), (1, 0), (0, 1), (1, 1) = c4[0 .. 3]; each was shaded, fogged and faded on
 // its own. Their colours are averaged per channel, each row's two and then the rows:

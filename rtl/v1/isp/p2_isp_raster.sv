@@ -1,6 +1,6 @@
 // p2_isp_raster: the row stepper, 32 lanes, one tile row a clock (PLAN M4; ARCHITECTURE 3.4.5; isp 8.4-8.6, 9.4a, 9.5,
 // 9.6; refcore refsw_tile.cpp RasterizeTriangle's row loop L849-860, pvr_isp_edge.h EdgeTile::Inside / Walk /
-// SetFirstRow, pvr_isp_depth.h DepthTileT::At at refsw3 4f3efe15). It joins M2's edge raster and M3's depth raster under
+// SetFirstRow, pvr_isp_depth.h DepthTileT::At at refsw3 041577bb). It joins M2's edge raster and M3's depth raster under
 // one descriptor (p2_rdesc_t, from p2_isp_setup's hand-off) and one row counter; the per-edge row stage and walk
 // (p2_isp_edge_row) and the depth lanes (p2_isp_depth_lane) are theirs.
 //

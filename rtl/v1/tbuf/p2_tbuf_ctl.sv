@@ -1,5 +1,5 @@
 // p2_tbuf_ctl: the tile buffers' entry-end controller (PLAN M12; ARCHITECTURE 3.9; tsp 17.1, isp 4.4): refcore
-// refsw_lists.cpp RenderCORE's end of an entry at refsw3 4f3efe15 (tb/ref/ref_copies.h core-prev, core-writeout,
+// refsw_lists.cpp RenderCORE's end of an entry at refsw3 041577bb (tb/ref/ref_copies.h core-prev, core-writeout,
 // core-endframe) and refsw_tile.cpp NextTileAccumulationBuffers.
 //
 // When an entry's eoe point leaves P10 its record is popped from p2_entq (p2_isp_cut pushed it with the eoe item) and,

@@ -1,7 +1,7 @@
 // gen_tsp_prog.cpp: the TSP setup's microprograms (PLAN M9; ARCHITECTURE 3.7.3 "Programs, generated as in 3.4.4"). C++ on
 // the refcore headers (conventions.md 5: hardware arithmetic is never written in Python).
 //
-// What it holds, per setup class (below), is the OPERATION GRAPH of refsw3's plane setup at 4f3efe15 for one (tag, vsel)
+// What it holds, per setup class (below), is the OPERATION GRAPH of refsw3's plane setup at 041577bb for one (tag, vsel)
 // store entry: nodes are pvr_softfp operations in the flavours p2_tsp_alu has, edges are data dependencies:
 //   the 1/w plane (pvr_tsp_plane.h PlaneT::Setup with attr = null): the edges e_k, the terms ta_k, tb_k, tc_k, the sums
 //     Sa, Sb, Sc = (tc0 + tc2) + tc1, Sdet; the reciprocal inv; A0, B0, C0; the determinant-zero mean (withZero in the
@@ -198,7 +198,7 @@ struct Graph {
 
 static std::string S(const char* p, int k) { return std::string(p) + std::to_string(k); }
 
-// The operation graph of one class (refsw3 4f3efe15). Inputs, as p2_tsp_setup loads them at a job's start: X0..2,
+// The operation graph of one class (refsw3 041577bb). Inputs, as p2_tsp_setup loads them at a job's start: X0..2,
 // Y0..2, Z0..2 the corners FromSingle(., 1) (after the odd strip triangle's swap: GetFpuEntry L533-534), AT_<plane>0..2
 // the attribute at each corner FromSingle(., 1) (u, v as the TA wrote them, UV_16b expanded; a colour SingleBits(c, -8);
 // flat shading v3's at all three; the intensity entry's colours scaled), THIRD OneThird(), K2 0x95F612 2^-24.

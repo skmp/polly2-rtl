@@ -1,5 +1,5 @@
 // isp_depth_tb.cpp: make isp-depth. M3, the ISP depth path (PLAN M3; ARCHITECTURE 3.4.4 steps 6-7, 3.4.5 depth lanes,
-// 2.4 p2_ztile_t; isp 6.3, 9.1-9.7 at refsw3 4f3efe15): p2_isp_depth_setup and p2_isp_depth_raster in lockstep with
+// 2.4 p2_ztile_t; isp 6.3, 9.1-9.7 at refsw3 041577bb): p2_isp_depth_setup and p2_isp_depth_raster in lockstep with
 // refsw3's pvrisp::DepthTileT<DepthHW>::Setup / At (asked with the same `centers` as Setup: h = 0, as RasterizeTriangle
 // asks) and StoredDepth, and with the verbatim copy of the plane setup (tb/isp_depth/ref_copies_depth.h).
 //

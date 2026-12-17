@@ -616,7 +616,8 @@ Each item has its own folder: a test's is `build/frames-hw/<config>/<run>` (comp
 kinds' `build/frames-hw/<config>/<kind>/<name>` (a scene's vout and z items run side by side).
 refsw3-known (`tools/gate/refsw3_known.sh`, section "tests", "sets", "dumps") covers all four archive kinds; the gate runs
 it when the file's header is not the current nulldc3 / refsw3-dirty / dreamcast-tests revision. At `4f3efe15` /
-`a932980` refsw3 is the console's on all of them (237 tests, 185 sets, 786 frames, 63 vram_out).
+`a932980`, and again at `041577bb` (K-OWN; recomputed 2026-12-15), refsw3 is the console's on all of them (237 tests,
+185 sets, 786 frames, 63 vram_out).
 
 #### 7.4.4 The render log: first-difference tokens
 
@@ -735,6 +736,25 @@ other:
   with the palette writes and `tools/timing/gate_order.py` judges the shading order through dreamcast-tests' order.py (gated:
   the window's order on the scenes without an early drain, against runs 38 / 39 / 41; reported: the early drains, the
   SPAN_SORT_CFG overrides, the sorter off); `timing_probe.sh order` is its mutant probe.
+  MT4 (`T=setup`, docs/timing.md 16): group `setup`'s scenes come from the all, span2 (T7) and t7b (T7b) emissions; the
+  kinds `per` (a per-object cost (A - B) / N from one N, within 0.1 clk an object), `fitper` (a fit's point, reported) and
+  `rper`; keys may be signed sums (`A - B - C + D`); T6's palette clock variants (setupk2 sort 0 / 0x101) run live and
+  `tools/timing/gate_setup.py` judges the store through dreamcast-tests' t6.py (the RTL's clock a write is the palette
+  writes' own period); `make timing-fit T=setup` fits the setup sequence's four sizes one after another (`fit_variant.sh`
+  SEQ_BASE, SEQ_TEX, SEQ_BUMP, SEQ_DCALC); `timing_probe.sh setup` runs both.
+  MT4 after D21 (a) (docs/timing.md 20): tools/timing/gate_d19.py also gates D19 part 1's sprite table (d19s: `sprite`,
+  `dcalcs`, the cuts) and the look-ahead cells with a block in use (`ahead block`); a check outside its tolerance whose key
+  is in gate_d19.py's `D22` set prints "(D22 (a): outside the tolerance, reported, gated in MT5): reported" instead of
+  FAIL (the owner's D22 (a), 2026-12-14), so the departure stays visible by name and never moves silently; `timing_probe.sh setup` runs every
+  d19s cell.
+  MT4 after D20 (1) (docs/timing.md 21; D22 (a) decided 2026-12-14: the `D22` set stays reported, gated in MT5):
+  tools/timing/gate_kown.py gates K-OWN's readers against the console's archived logs in every configuration (TM_D19's
+  palette clock families d19o, TM_D20 runs 76-84, TM_D20B runs 85-100), every readback pixel: refsw3-offline (the pinned
+  refcore, tools/timing/kown_ref.sh into build/timing/streams/kown-ref-<emission>.log) on the same emission says which
+  pixels refsw3 has as the console has them; those are gated (32 bits where refsw3 matches on 32, the alpha where it
+  matches on alpha only, TM_D19's RGB carrying the clock), the rest reported with the RTL's value against both (D20 (2)).
+  A split live run's log holds its skipped scenes as "# ... no render" (tm_log.py): gate_kown.py takes a key's clocked
+  occurrence. gate_d19.py's family 4 readers are gated against the console in all three configurations (no refsw3 list).
   The text below is the plan as it was.
 - **How to obtain the timemeas scenes (GAP, closed by MT0).** The scenes are console-only code, so the RTL cannot replay them
   unchanged. Two options:

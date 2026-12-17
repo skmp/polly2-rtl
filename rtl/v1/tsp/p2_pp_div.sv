@@ -1,4 +1,4 @@
-// p2_pp_div: the pixel pipe's P2, the divider (PLAN M10; ARCHITECTURE 3.7.7 P2; tsp 6 at refsw3 4f3efe15: pvr_tsp_plane.h
+// p2_pp_div: the pixel pipe's P2, the divider (PLAN M10; ARCHITECTURE 3.7.7 P2; tsp 6 at refsw3 041577bb: pvr_tsp_plane.h
 // RecipTable, DenominatorSeen, Divide; refsw_tile.h PlaneStepper3::Quot; num H13). An attribute is its plane's value over
 // the pixel's 1/w W, both at the same point:
 //

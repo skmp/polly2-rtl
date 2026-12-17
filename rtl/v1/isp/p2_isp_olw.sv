@@ -1,5 +1,5 @@
 // p2_isp_olw: the object list walker (PLAN M6; ARCHITECTURE 3.4.2; isp 5, 3.2; refcore refsw_lists.cpp RenderObjectList
-// at refsw3 4f3efe15). It reads an object list through client C1 of p2_mem and hands every entry that draws to
+// at refsw3 041577bb). It reads an object list through client C1 of p2_mem and hands every entry that draws to
 // p2_isp_pfetch, in list order.
 //
 // The words (ObjectListEntry, refsw_lists_regtypes.h):

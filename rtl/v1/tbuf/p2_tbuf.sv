@@ -1,6 +1,6 @@
 // p2_tbuf: the two tile buffers (PLAN M11: the RAMs and the secondary port; M12 adds the controller: the actions on eoe,
 // the write-out start, the DstSelect interlock, p2_tbuf_hs. ARCHITECTURE 3.9; tsp 17.1; refsw_tile.cpp colorBufferStore,
-// colorBuffer1 / colorBuffer2, NextTileAccumulationBuffers, GetColorOutputBuffer at refsw3 4f3efe15).
+// colorBuffer1 / colorBuffer2, NextTileAccumulationBuffers, GetColorOutputBuffer at refsw3 041577bb).
 //
 //   two RAMs of 1024 x 32 bits (B, G, R, A; pixel y * 32 + x), never cleared [accbuf: keep-Z tiles show the tiles two,
 //   four and six before]; `sel` says which is buffer 1 (the one being shaded); `swap` exchanges them

@@ -1,4 +1,4 @@
-// ref_copies_run.h: refsw3's mipChoose (refsw_tile.cpp PixelFlush_tsp's lambda at refsw3 4f3efe15), copied VERBATIM
+// ref_copies_run.h: refsw3's mipChoose (refsw_tile.cpp PixelFlush_tsp's lambda at refsw3 041577bb), copied VERBATIM
 // (PLAN 1.1 "copies", the ref_copies table's mipChoose row: M10's; num 7.1; the marker format is tb/ref/ref_copies.h's;
 // tools/check_ref_copies.sh re-extracts it on every gate run). It is a lambda local to PixelFlush_tsp, which no wrapper
 // reaches: tb/ref/refcore_glue.cpp's p2ref::mip_choose includes this file INSIDE a function of the translation unit that

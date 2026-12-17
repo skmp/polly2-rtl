@@ -5,14 +5,16 @@
 # the list only grows), and for the cases whose bugs the mutants were built from. A sort-full line needs the
 # isp-tile-full free-running item that writes its stream (build/sort/rs-full) on the list too. A line of the gate that
 # names no item of the full gate fails the gate's sample step.
+# A split case's first item is named r0-[0-9]+ (its range follows the cost history's split, r0-7 or r0-15: MT4
+# integration 2026-12-15, trtie went whole as r0-15 and the r0-7 line named nothing).
 #
 # No full gate has failed an item so far (isp-tile-full M7 / M8, sort-full M8: PASS). The cases the mutants' probes are
 # made of (the cases where M7's and M8's planted bugs show), and the pole:
 isp-tile-full phase-halt ^build/pre/(ptchunklag|ptchunkq|ptlayers|trtie|keepz|sort)$
 isp-tile-full phase-halt ^build/pre/dump_(shenmue_intro|jgr_tree_shadows2|f1wgp_driver)$
-isp-tile-full free-running ^build/pre/(ptchunklag|ptchunkq|ptlayers|trtie|keepz|sort)/r0-7$
+isp-tile-full free-running ^build/pre/(ptchunklag|ptchunkq|ptlayers|trtie|keepz|sort)/r0-[0-9]+$
 isp-tile-full free-running ^build/pre/dump_(shenmue_intro|jgr_tree_shadows2|f1wgp_driver)/r0-
-isp-tile-full free-running ^build/pre/ispcache/r0-7$                    # the quick gates' pole (ispcache's cache overflow)
+isp-tile-full free-running ^build/pre/ispcache/r0-[0-9]+$                   # the quick gates' pole (ispcache's cache overflow)
 # the free-running items that write the run streams sort-full's always-run lines name (below): a sampled sort-full
 # reads the streams a sampled isp-tile-full wrote, so these must run in every isp-tile-full sample
 isp-tile-full free-running ^build/pre/dump_(thps2_ingame|f1wgp_menu|thps2_ingame2|rayman_lights)/r0-0$   # window 95 / 97
@@ -27,10 +29,10 @@ sort-full subset-0x101 ^dump_rayman_lights\.r0-0\.rs\.gz$   # window 95 / 97
 tsp-run-full console-uvmeas ^(usteep3|wtiny1|wzero1|wneg1|wzero2)/
 tsp-run-full console-mipmeas ^(mwext1|det3)/
 # tsp-tile-full (M11): the unit sections run whole (--whole); the captures the mutants' tile probes are made of (blend:
-# the tile buffers' ports; blendsel2: the stuck alpha, DstSelect; offspersist: offsKept's order; ptruns: run-only pixels;
+# the tile buffers' ports; blendsel2: the stuck alpha, DstSelect; offspersist: K-OWN (the readers' copies in the set-up order); ptruns: run-only pixels;
 # yuvbil: YUV's pairing; scenegen seed 180: the P10 forward on back-to-back pre-sorted primitives; seed 22: PT_MV's
 # opaque pixels not alpha tested)
-tsp-tile-full tile ^build/pre/(blend|blendsel2|offspersist|ptruns|yuvbil)/r0-7$
+tsp-tile-full tile ^build/pre/(blend|blendsel2|offspersist|ptruns|yuvbil)/r0-[0-9]+$
 tsp-tile-full tile ^build/pre/gen_(180|22)/r0-
 # frames-full (M13): make frames' VRAM-race case under +vramvary (the race class and the hazard detector's probe) and the
 # frame mutants' probe cases in another configuration (ispcache under +vramvary is make frames' pole, its first 8 renders;

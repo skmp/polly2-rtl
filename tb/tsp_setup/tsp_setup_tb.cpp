@@ -39,6 +39,7 @@
 #include <deque>
 #include <map>
 #include <string>
+#include <set>
 #include <vector>
 
 #include "Vp2_tsp_setup_tb_top.h"
@@ -63,9 +64,10 @@ struct Item {
     int ci = -1;                  // the case of the batch (the tag's)
 };
 
+
 struct Stats {
     long clsSkip = 0;
-    long batches = 0, cases = 0, jobs = 0, runs = 0, nulls = 0, reads = 0, hits = 0, dzMip = 0, kChecked = 0;
+    long batches = 0, cases = 0, jobs = 0, runs = 0, nulls = 0, reads = 0, hits = 0, dzMip = 0, kChecked = 0, overtakes = 0;
     long cls[p2tspprog::kNCls] = {};
     uint64_t clk = 0, setupBusy = 0, laWait = 0, holdClk = 0, jobClk = 0;
     long pinnedMax = 0, srqMax = 0;
@@ -174,7 +176,8 @@ struct Tb {
             it.ci = ci;
             it.len = 1 + (int)r.below(r.below(3) ? 8 : 32);
             it.x = (int)r.below(33 - it.len);
-            it.y = (int)r.below(32);
+            // half the runs on line 31: most tags kept, more than the 16 kept entries a batch (their replacement and pins exercised)
+            it.y = r.below(2) ? 31 : (int)r.below(32);
             const uint32_t lm = it.len == 32 ? 0xFFFFFFFFu : ((1u << it.len) - 1);
             it.rm = (int)r.below(7);
             const bool pt = it.rm == 1 || it.rm == 2;
@@ -298,15 +301,26 @@ struct Tb {
             if (t->rel_v) rel.pop_front();
             if (outTake) {
                 if (sent.empty()) { f.ok(false, "%s: an item out of an empty SRQ", sect); broken = true; break; }
-                cur = sent.front();
-                sent.pop_front();
+                // MT4: the issue may take a run whose entries are ready ahead of older runs still waiting for their setups
+                // (P2_TSP_OVERTAKE), never past a null item; the item that leaves is the oldest one equal to the DUT's
+                auto same = [&](const Item& c) {
+                    return t->out_null == c.null_ && (c.null_ || (t->out_tag == c.tag && (int)t->out_x == c.x &&
+                           (int)t->out_lenm1 == c.len - 1 && t->out_vmask == c.vmask && (int)t->out_rm == c.rm)) && (bool)t->out_nd == c.nd;
+                };
+                size_t j = 0;
+                while (j < sent.size() && !same(sent[j]) && !sent[j].null_) j++;
+                if (!f.ok(j < sent.size() && same(sent[j]), "%s: batch %" PRIu64 ": the SRQ's issue {null %d tag %08x x %d len %d} is "
+                          "none of the items pushed before the next null item (the oldest {null %d tag %08x x %d len %d})", sect, seed,
+                          t->out_null, t->out_tag, t->out_x, t->out_lenm1 + 1, sent.front().null_, sent.front().tag, sent.front().x,
+                          sent.front().len)) { broken = true; break; }
+                if (!f.ok(!sent[j].null_ || j == 0, "%s: batch %" PRIu64 ": a null item left ahead of %zu older runs", sect, seed, j)) {
+                    broken = true; break;
+                }
+                cur = sent[j];
+                sent.erase(sent.begin() + (long)j);
+                if (j) st.overtakes++;
                 st.runs++;
                 if (cur.null_) st.nulls++;
-                const bool same = t->out_null == cur.null_ && (cur.null_ || (t->out_tag == cur.tag && (int)t->out_x == cur.x &&
-                                  (int)t->out_lenm1 == cur.len - 1 && t->out_vmask == cur.vmask)) && (bool)t->out_nd == cur.nd;
-                if (!f.ok(same, "%s: batch %" PRIu64 ": the SRQ's head {null %d tag %08x x %d len %d} is not the item pushed "
-                          "{null %d tag %08x x %d len %d}", sect, seed, t->out_null, t->out_tag, t->out_x, t->out_lenm1 + 1,
-                          cur.null_, cur.tag, cur.x, cur.len)) { broken = true; break; }
                 if (!cur.null_) {
                     f.ok((int)t->out_need == cur.need, "%s: batch %" PRIu64 ": run of tag %08x needs volumes %d, the store says %d",
                          sect, seed, cur.tag, cur.need, (int)t->out_need);
@@ -408,7 +422,7 @@ struct Tb {
             const uint32_t ofb = (uint32_t)e.ofsFb[0] | (uint32_t)e.ofsFb[1] << 8 | (uint32_t)e.ofsFb[2] << 16 | (uint32_t)e.ofsFb[3] << 24;
             f.ok(t->rh_colfb == cfb, "%s: colour fallback %08x, refsw3 %08x", where, t->rh_colfb, cfb);
             if ((e.isp & p2tspcase::ISP_TEX) && (e.isp & p2tspcase::ISP_OFS))
-                f.ok(t->rh_ofsfb == ofb, "%s: offset fallback (the bump light, offsKept) %08x, refsw3 %08x", where, t->rh_ofsfb, ofb);
+                f.ok(t->rh_ofsfb == ofb, "%s: offset fallback (the bump light, K-OWN's register) %08x, refsw3 %08x", where, t->rh_ofsfb, ofb);
             // the class (where the block's vertices do not overlap: there the colours are what Vtx says)
             const bool ovl = c.p.Overlaps(c.p.shadow && !((cs[0].shadScale >> 8) & 1));
             bool tex;
@@ -573,6 +587,7 @@ int main(int argc, char** argv)
     }
     for (const std::string& s : setNames) printf("tsp_setup: console set %s\n", s.c_str());
     const Stats& s = tb.st;
+    printf("tsp_setup: %ld runs issued ahead of an older one (MT4: the store's overtaking)\n", s.overtakes);
     printf("tsp_setup: %ld batches, %ld cases, %ld runs (%ld null), %ld setup jobs, %ld store hits, %ld words read; %ld K "
            "checked, %ld of them mipmapped with Sdet 0 (refsw3's dzForce, compared); the setup class checked on every header read "
            "but %ld (blocks whose vertices overlap)\n", s.batches, s.cases, s.runs, s.nulls, s.jobs, s.hits, s.reads, s.kChecked,

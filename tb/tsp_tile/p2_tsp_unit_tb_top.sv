@@ -80,9 +80,7 @@ module p2_tsp_unit_tb_top
   input  logic [31:0]                       b_tex,
   input  logic [15:0]                       b_tag,
   input  logic                              b_hold,
-  input  logic                              ok_we,
-  input  logic [31:0]                       ok_wdata,
-  output logic [31:0]                       offs_kept,
+  input  logic [31:0]                       b_kown,        // the header's K-OWN copy
   output logic                              b_p7_v,        // a point leaves P7, P8, P9 (its colour), P10
   output logic [15:0]                       b_p7_tag,
   output logic [31:0]                       b_p7_col,
@@ -245,6 +243,7 @@ module p2_tsp_unit_tb_top
     b_pt.ctl.hdr.tsp     = b_tsp;
     b_pt.ctl.hdr.tcw     = b_tcw;
     b_pt.ctl.hdr.ofs_fb  = b_ofs_fb;
+    b_pt.ctl.hdr.kown    = b_kown;
     b_pt.base            = b_base;
     b_pt.offs            = b_offs;
     b_pt.w.neg           = b_wneg;
@@ -261,7 +260,7 @@ module p2_tsp_unit_tb_top
     end
   end
   p2_pp_shade u_shade (.clk, .rst, .stall(b_stall), .i_v(b6_v), .i_pt(b6_pt), .i_tex(b6_tex),
-    .o_v(b7_v), .o_pt(b7_pt), .o_col(b7_col), .o_fa(b7_fa), .offs_kept, .ok_we, .ok_wdata);
+    .o_v(b7_v), .o_pt(b7_pt), .o_col(b7_col), .o_fa(b7_fa));
   p2_pp_fog u_fog (.clk, .rst, .stall(b_stall), .fog_col_ram, .fog_col_vert, .fog_density(fog_density[15:0]), .fog_clamp_max,
     .fog_clamp_min, .ft_we, .ft_idx, .ft_wdata, .i_v(b7_v), .i_pt(b7_pt), .i_col(b7_col), .i_fa(b7_fa),
     .o_v(b8_v), .o_pt(b8_pt), .o_col(b8_col));

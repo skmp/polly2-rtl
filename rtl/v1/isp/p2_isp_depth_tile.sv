@@ -1,5 +1,5 @@
 // p2_isp_depth_tile: the depth plane in one tile, from the primitive's plane (p2_isp_depth_plane): the regime and the
-// fields of p2_ztile_t (refcore pvr_isp_depth.h DepthTileT::Setup L427-735 at refsw3 4f3efe15; isp 9.3-9.5;
+// fields of p2_ztile_t (refcore pvr_isp_depth.h DepthTileT::Setup L427-735 at refsw3 041577bb; isp 9.3-9.5;
 // ARCHITECTURE 2.4, 3.4.4 step 7). In refsw3's order:
 //   1.  det infinite:                          CONST, key 0                        [trsort_recip page 10, trsort_auto]
 //   1b. det of 2^126 or more (top(det) - 1 >= 126, exactly 2^126 included: the reciprocal is zero): CONST, key 0

@@ -1,5 +1,5 @@
 // p2_isp_fb: punch-through feedback (PLAN M7; ARCHITECTURE 3.4.9; isp 11.4 "After the TSP has shaded a valid pixel",
-// 12.3; refcore refsw_tile.cpp RenderParamTags's punch-through branch at refsw3 4f3efe15; dreamcast-tests
+// 12.3; refcore refsw_tile.cpp RenderParamTags's punch-through branch at refsw3 041577bb; dreamcast-tests
 // pvr-tests/ptlayers, ptruns).
 //
 // The TSP's messages (p2_fb_t, in its pixel order), one a clock:

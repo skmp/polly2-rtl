@@ -1,5 +1,5 @@
 // p2_pp_blend: the pixel pipe's P10 blend and P11 feedback (PLAN M11; ARCHITECTURE 3.7.7 P10, P11, 3.9; tsp 19 at refsw3
-// 4f3efe15: refsw_tile.cpp PixelFlush_tsp's last lines (tspAlphaStuck), BlendingUnit, BlendCoefs, BlendMul, the
+// 041577bb: refsw_tile.cpp PixelFlush_tsp's last lines (tspAlphaStuck), BlendingUnit, BlendCoefs, BlendMul, the
 // PixelFlush_tsp wrapper's tspAlphaStuck rule, ClearFpuCache; RenderParamTags' keepRes and punch-through branches).
 //
 // The P9 register holds the point (p2_pp_ss's pixel); its tile-buffer words are read as it enters (p2_tbuf's read ports,

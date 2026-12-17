@@ -5,15 +5,68 @@ package p2_tsp_pkg;
   import p2_regs_pkg::*;
   import p2_pkg::*;
 
-  // the set-up store (ARCHITECTURE 3.7.1, 6: STORE_N 16 [G T6]; SRQ_N 32 [G T6])
+  // the set-up store (ARCHITECTURE 3.7.1, 6: STORE_N 16 [M T6: 16 a line all hit, 17 all miss]; SRQ_N 32 [G]; MT4 tried 64
+  // for TM_ORDER scene 14 before the overtaking's reach was limited (P2_TSP_OT_REACH), which moved MT2's runs left by +32)
   localparam int P2_TSP_STORE_N   = 16;
-  localparam int P2_TSP_SIDX_BITS = 4;
   localparam int P2_TSP_SRQ_N     = 32;
+  // MT4 after the D20 (1) second probe (PLAN D20 "As decided"; refsw3 041577bb KownLookup; docs/timing.md 21): STORE_N
+  // are the KEPT keys, 16 FIFO by fill, a hit not refreshing, the background holding one like any primitive; a
+  // primitive is kept iff its tag has no cache bypass bit (the TA's single-tile bit: a vertex reaching the next tile,
+  // x or y >= the tile's + 32.0 [M D20B ERV]) and SPAN_SORT_CFG bit 16 is clear; every other set-up goes to a TRANSIENT
+  // entry, found again only by the key looked up last in its volume (LTN 1 [M D20B]), held by that register and by
+  // its runs. P2_TSP_TIDS transient keys may wait at once (each holds a place from its look-up: the overtaking's ~15
+  // waiting first-use runs [M T6, D19 family 1]); P2_TSP_TROWS rows hold their set-up words (a row is taken when the
+  // job's fetch starts: the ~11 set up ahead of the one shaded [M REPORT "about 11 or 12 set-up primitives ahead",
+  // "more than about 12 different triangles on a line"; D19 d19a 0x101 11.2: 11 rows, its block kept under ERV (12 under
+  // D19 (c)'s E-BOTTOM, where the block held a transient row)])
+  localparam int P2_TSP_TIDS      = 16;
+  localparam int P2_TSP_TROWS     = 11;
+  // the kept rows: STORE_N + 1 for the STORE_N kept keys (p2_tsp_store: a miss evicts its slot's key at once, refsw3's
+  // FIFO, while that key's set-up may still be read by runs that have not left; one row more than keys lets the new
+  // set-up wait only for older runs) [G, MT4 after D20 (1)]
+  localparam int P2_TSP_KROWS     = P2_TSP_STORE_N + 1;
+  // an entry index (the RAMs' rows: kept 0 .. KROWS - 1, transient KROWS .. KROWS + TROWS - 1); inside the store
+  // also the keys' places (kept 0 .. KROWS - 1, transient KROWS .. KROWS + TIDS - 1)
+  localparam int P2_TSP_SIDX_BITS = 6;
+  // MT4 (PLAN D16-D18; ARCHITECTURE 3.7.1 / 3.7.3 As built (MT4); docs/timing.md 16): the SRQ's issue lets a run whose
+  // entries are set up leave ahead of older runs still waiting for their setups (T6: hits overtake up to 15 waiting
+  // misses), never past a pass or entry boundary (an item with eop, eoe or null); 0: in order (M9-MT3)
+  localparam int P2_TSP_OVERTAKE  = 1;
+  // the overtaking's reach: a run leaves ahead of at most this many older runs waiting for their setups (T6 [M]: "a run
+  // whose primitive is set up starts ahead of up to 15 runs waiting for setups")
+  localparam int P2_TSP_OT_REACH  = 15;
+  // the setup's plane sequence (D17 (a), T7 / T7b: one sequence a primitive, its length set by class, the same in every
+  // list): a base part, the planes one after another on the shared multipliers (ceil(13 / P2_TSP_NM) clocks a plane: not
+  // fitted), a textured step, a bump-map step, a DCalcCtrl 1 step. The four sizes have no operation in refsw3's graph;
+  // each is fitted once (make timing-fit T=setup) on T7's opaque 39 / 48 / 49 / +5 (docs/timing.md 16.3)
+  localparam int P2_TSP_SEQ_BASE  = 19;
+  localparam int P2_TSP_SEQ_TEX   = 1;
+  localparam int P2_TSP_SEQ_BUMP  = 1;
+  localparam int P2_TSP_SEQ_DCALC = 5;
+  // D21 (a) (owner 2026-12-13): the setup's share of the shared ALU, from share2 [M] (T7, run44: the clocks a setup takes
+  // out of a line paced by untextured one-pixel run starts, docs/timing.md 15.1; not fitted, PLAN 0 rule 6). A plane slot
+  // (ceil(13 / P2_TSP_NM) clocks) holds the shared multipliers only for its measured part, and holds them against run
+  // start (share2 is what the setup takes from the run starts); the rest of the slot is on the setup's own path.
+  // untextured's five planes 12.9 (3 3 3 2 2 = 13), U and V 14.3 - 12.9 = 1.4 (1 1), the offset colour's four 23.1 - 14.3
+  // = 8.8 (2 2 2 3 = 9); DCalcCtrl 1's step 1.0 / 1.4 of its 5 (the untextured and 565 setups: 1). Plane j in the class's
+  // order: 1/w, B, G, R, A, U, V, offset B, G, R, A
+  function automatic int p2_tsp_sh_plane(input int j);
+    case (j)
+      0, 1, 2:     return 3;
+      3, 4:        return 2;
+      5, 6:        return 1;
+      7, 8, 9:     return 2;
+      default:     return 3;
+    endcase
+  endfunction
+  localparam int P2_TSP_SH_DCALC  = 1;
 
-  // a setup job (p2_tsp_store's look-ahead to p2_tsp_pfetch): the key and the entry it goes to
+  // a setup job (p2_tsp_store's look-ahead to p2_tsp_pfetch): the key and the entry (row) it goes to
   typedef struct packed {
     p2_tag_t                     tag;
     logic                        vsel;     // InVolume: volume 1's words (two volumes) or volume 0's with scaled colours
+    logic                        rf;       // a refill: its volume's last key set up again (K-OWN: no register write,
+                                           // the copy its last set-up took; p2_tsp_store, p2_tsp_setup)
     logic [P2_TSP_SIDX_BITS-1:0] sidx;
   } p2_tsp_job_t;
 
@@ -35,13 +88,16 @@ package p2_tsp_pkg;
 
   // the store's header word of an entry (written when its job starts): what the pixel pipe decodes (ARCHITECTURE
   // 3.7.7 "Dispatch") and the per-channel fallbacks (the third corner's colour and offset colour as sent, scaled for
-  // intensity: the bump map's light and offsKept's value, refsw_tile.h IPs3 fallback)
+  // intensity: the bump map's light and the value a set-up writes into K-OWN's register, refsw_tile.h IPs3 fallback)
   typedef struct packed {
     logic [31:0] isp;
     logic [31:0] tsp;
     logic [31:0] tcw;
     logic [31:0] col_fb;     // B, G, R, A bytes as ARGB8888
     logic [31:0] ofs_fb;
+    logic [31:0] kown;       // K-OWN (MT4, D20 (1); refsw3 041577bb kownRead): the last-offset-colour register as this
+                             // set-up found it (p2_tsp_setup kown_reg, before its own write): the offset colour a pixel
+                             // of the entry without Texture && Offset reads (a bump map's light, vertex fog's alpha)
     logic        vsel;
     logic        intensity;  // the entry's colours are the intensity-scaled ones
     logic [3:0]  cls;        // the setup class (p2_tsp_prog_pkg P2_TSP_CLS_*): which planes and K are set up
@@ -147,7 +203,7 @@ package p2_tsp_pkg;
 
   // ---------------------------------------------------------------------------------------------------------------
   // M11: texture, shading, fog, SupSample, blend (PLAN M11; ARCHITECTURE 3.7.7 P3-P11, 3.8, 3.9; refsw_tile.cpp
-  // TextureFilter / TextureFetch / ColorCombiner / BumpMapper / FogUnit / BlendingUnit / PixelFlush_tsp at 4f3efe15)
+  // TextureFilter / TextureFetch / ColorCombiner / BumpMapper / FogUnit / BlendingUnit / PixelFlush_tsp at 041577bb)
   // ---------------------------------------------------------------------------------------------------------------
   // TCW PixelFmt (core_structs.h; refsw_tile.cpp DecodeTextel, GetExpandFormat)
   localparam logic [2:0] P2_PIX_1555 = 3'd0;

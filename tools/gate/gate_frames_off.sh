@@ -229,4 +229,7 @@ grep -qE '^frames-base: 0 cases ' "$GATE_DIR/tb.txt" && { GATE_LINES+=("frames: 
 # leaves it, or a count that changes, fails; only the cases that ran are checked), with the checker's selftest
 gate_step races-expected python3 tools/gate/races_expected.py --gate frames --selftest "$GATE_DIR"/runs-*/*.log
 while IFS= read -r l; do note "$l"; done < <(grep '^races-expected: ' "$GATE_DIR/races-expected.log" | tail -12)
+# MT4 (PLAN 5 D18 (a)): the renders that differ only through the TSP's order, against tb/frames/order_expected.txt
+gate_step order-expected python3 tools/gate/order_expected.py --gate frames --selftest "$GATE_DIR"/runs-*/*.log
+while IFS= read -r l; do note "$l"; done < <(grep '^order-expected: ' "$GATE_DIR/order-expected.log" | tail -12)
 gate_end

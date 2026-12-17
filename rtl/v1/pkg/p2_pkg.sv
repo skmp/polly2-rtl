@@ -239,9 +239,9 @@ package p2_pkg;
   } p2_asm_t;
 
   // ---------------------------------------------------------------------------------------------------------------
-  // 2.4 ISP setup to rasterizer descriptor, per primitive per tile (edge.h EdgeTile and depth.h DepthTileT at 4f3efe15)
+  // 2.4 ISP setup to rasterizer descriptor, per primitive per tile (edge.h EdgeTile and depth.h DepthTileT at 041577bb)
   // ---------------------------------------------------------------------------------------------------------------
-  // one edge in one tile (edge.h EdgeTile at refsw3 4f3efe15; ARCHITECTURE 2.4, isp 8.3-8.5). Values in half units of
+  // one edge in one tile (edge.h EdgeTile at refsw3 041577bb; ARCHITECTURE 2.4, isp 8.3-8.5). Values in half units of
   // 2^unit (unit = ep - 21, or E - cutUnitBits = 102 for a big edge). The widths are isp 8.5's bounds; M2's
   // testbench (tb/isp_edge) asserts every one on refsw3's own values. Built by p2_isp_edge_block, read by p2_isp_edge_row.
   localparam int P2_EDGE_T0_BITS   = 31;   // t0: |t0| < 2^29 (ordinary, d <= 29), < 2^27 (big)
@@ -269,7 +269,7 @@ package p2_pkg;
     P2_Z_BLOCK = 2'd2    // a block-exponent fixed point t = S + 2i DX + 2j DY (refsw3 block = true)
   } p2_zregime_t;
 
-  // the depth plane per tile (depth.h DepthTileT::Setup at refsw3 4f3efe15; ARCHITECTURE 2.4, isp 9.3-9.6). Every start
+  // the depth plane per tile (depth.h DepthTileT::Setup at refsw3 041577bb; ARCHITECTURE 2.4, isp 9.3-9.6). Every start
   // (r0, S) is the plane at the tile's first sample point, (left, top) + HALF_OFFSET[0] / 2 (0de9776b), and every pixel
   // whole steps from it: no field depends on HALF_OFFSET. Built by p2_isp_depth_setup (M3), read by
   // p2_isp_depth_raster; M3's testbench (tb/isp_depth) asserts the widths on refsw3's own values.

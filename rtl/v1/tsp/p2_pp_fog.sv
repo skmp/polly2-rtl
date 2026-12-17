@@ -1,5 +1,5 @@
 // p2_pp_fog: the pixel pipe's P8 colour clamp, fog and trilinear fade (PLAN M11; ARCHITECTURE 3.7.7 P8; tsp 15, 16 at
-// refsw3 4f3efe15: refsw_tile.cpp FogUnit, LookupFogTable (FOG_VARIANT 0: FOG_K(a) = a, pinned by
+// refsw3 041577bb: refsw_tile.cpp FogUnit, LookupFogTable (FOG_VARIANT 0: FOG_K(a) = a, pinned by
 // tools/check_ref_switches.sh), PixelFlush_tsp's `fade` lambda). From the P7 register (the shaded colour, the vertex fog's
 // alpha, the point's 1/w and trilinear k):
 //

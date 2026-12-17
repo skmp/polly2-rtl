@@ -1,6 +1,6 @@
 // p2_isp_edge_det: per primitive, the bad corners, the swamped determinant, the winding and the culls (isp 7.1, 7.2;
 // ARCHITECTURE 3.4.4 steps 1-3; refcore refsw_tile.cpp RasterizeTriangle L775-792 and TriangleCulled, pvr_isp_edge.h
-// Winding and EdgeWinding, refsw_tile.cpp CulledBySize / CulledByFacing, at refsw3 4f3efe15).
+// Winding and EdgeWinding, refsw_tile.cpp CulledBySize / CulledByFacing, at refsw3 041577bb).
 //
 //   bad    any x or y of corners 1-3, or of corner 4 of a quad, is an infinity or a NaN (FromBits `bad`). refsw3 reads it
 //          from the plain Winding's determinant, whose flag is the OR of every operand's (each corner enters it; Mul and
