@@ -1,6 +1,6 @@
 // p2_isp_pix: the ISP's fragment rules, 32 lanes, one tile row a clock (PLAN M6, M7; ARCHITECTURE 3.4.6, 3.4.7
 // "modifier volume summary"; isp 10.2, 10.3, 11.1, 11.2, 11.4, 11.5, 11.6; refcore refsw_tile.cpp PixelFlush_isp,
-// KeyAbove, SummarizeStencilOr / And, refsw_lists.cpp RenderTriangle at refsw3 4f3efe15).
+// KeyAbove, SummarizeStencilOr / And, refsw_lists.cpp RenderTriangle at refsw3 041577bb).
 //
 // Per lane with in_mask[i] (the raster's row: zk[i] the stored depth key, p2_zkey_t; depthA, tagA, stencil, valid from
 // p2_isp_buf):

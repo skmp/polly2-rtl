@@ -3,7 +3,7 @@
 // drift). They are the reference of the graph check (tools/gen/gen_setup_prog.cpp --check, PLAN M4 gate item 1): the
 // graph's outputs, the values p2_isp_setup's hand-off step reads, against the values refsw3's own code computes:
 //
-//   setup-edge-start     pvr_isp_edge.h EdgeTile::Setup L183-200 at refsw3 4f3efe15: c, dx, dy, first and the tile's
+//   setup-edge-start     pvr_isp_edge.h EdgeTile::Setup L183-200 at refsw3 041577bb: c, dx, dy, first and the tile's
 //                        saturated start of one edge (the swamp lambda, the saturations)
 //   setup-depth-plane    pvr_isp_depth.h DepthTileT::Setup L343-426: the ranged operations, the edges, a, b, c and the
 //                        determinant with Perpendicular (the same lines as tb/isp_depth/ref_copies_depth.h's depth-plane)

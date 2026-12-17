@@ -265,3 +265,126 @@ ispq   | rhidden | tsp | spanpos 20 | 1 2 3 4 6 8
 ispq   | rhidden | tsp | spanq 1 | 4 6 8
 ispq   | rhidden | tsp | spanq 2 | 4 6 8
 ispq   | rhidden | tsp | spanq 4 | 4 6 8
+
+# ---- MT4 (make timing T=setup; docs/timing.md 16; PLAN MT4, D16-D19): the TSP's setup sequence and its store. Per object:
+# (A - B) / N from one N (per: the constant both scenes share cancels), within 0.1 clk an object; slopes over 512 / 1024
+# seen triangles (dcalc: 256 quads 2x2, 1024 quads 1x1). planes v list d code (T7, run44; code = layout x 100 + twin x 2
+# + pass, layout 5 quads of 1x1, 8 sprites of 1x1), trk v mode d code (T7b, run47), dcalc f L d pass (run 10-12).
+# the fits (make timing-fit T=setup, once, in this order; PLAN D17 (a), rule 6: reported here, never gated): the base on
+# untextured triangles (39), the textured step on 565 (48), the bump-map step (49), the DCalcCtrl 1 step (+5)
+setup  | fitper  | tsp | base 1024  | planes 0 0 0 500 - planes 0 0 0 502
+setup  | fitper  | tsp | tex 1024   | planes 1 0 0 500 - planes 1 0 0 502
+setup  | fitper  | tsp | bump 1024  | planes 8 0 0 500 - planes 8 0 0 502
+setup  | fitper  | tsp | dcalc 1024 | planes 0 0 1 500 - planes 0 0 0 500
+# offset 64 (11 planes: 4 a plane = ceil(13 / ALU_NM), not fitted): modulate, decal, vertex fog, mipmapped, 16-bit UV; DCalcCtrl 0 / 1
+setup  | per     | tsp | 1024 | planes 5 0 0 500 - planes 5 0 0 502
+setup  | per     | tsp | 1024 | planes 5 0 1 500 - planes 5 0 1 502
+setup  | per     | tsp | 1024 | planes 6 0 0 500 - planes 6 0 0 502
+setup  | per     | tsp | 1024 | planes 6 0 1 500 - planes 6 0 1 502
+setup  | per     | tsp | 1024 | planes 7 0 0 500 - planes 7 0 0 502
+setup  | per     | tsp | 1024 | planes 7 0 1 500 - planes 7 0 1 502
+setup  | per     | tsp | 1024 | planes 10 0 0 500 - planes 10 0 0 502
+setup  | per     | tsp | 1024 | planes 10 0 1 500 - planes 10 0 1 502
+setup  | per     | tsp | 1024 | planes 12 0 0 500 - planes 12 0 0 502
+setup  | per     | tsp | 1024 | planes 12 0 1 500 - planes 12 0 1 502
+# the offset planes' own cost against the textured class (four planes, 16)
+setup  | per     | tsp | 1024 | planes 5 0 0 500 - planes 1 0 0 500
+# offset colours 0: the offset planes dropped (48); and their cost against the textured class (0)
+setup  | per     | tsp | 1024 | planes 15 0 0 500 - planes 15 0 0 502
+setup  | per     | tsp | 1024 | planes 15 0 1 500 - planes 15 0 1 502
+setup  | per     | tsp | 1024 | planes 15 0 0 500 - planes 1 0 0 500
+# textured without a plane of its own (decal, decal alpha, modulate alpha, 16-bit UV, SupSample, palette 8 bpp: +0); DCalcCtrl 0 / 1
+setup  | per     | tsp | 1024 | planes 2 0 0 500 - planes 2 0 0 502
+setup  | per     | tsp | 1024 | planes 2 0 1 500 - planes 2 0 1 502
+setup  | per     | tsp | 1024 | planes 3 0 0 500 - planes 3 0 0 502
+setup  | per     | tsp | 1024 | planes 3 0 1 500 - planes 3 0 1 502
+setup  | per     | tsp | 1024 | planes 4 0 0 500 - planes 4 0 0 502
+setup  | per     | tsp | 1024 | planes 4 0 1 500 - planes 4 0 1 502
+setup  | per     | tsp | 1024 | planes 11 0 0 500 - planes 11 0 0 502
+setup  | per     | tsp | 1024 | planes 11 0 1 500 - planes 11 0 1 502
+setup  | per     | tsp | 1024 | planes 13 0 0 500 - planes 13 0 0 502
+setup  | per     | tsp | 1024 | planes 13 0 1 500 - planes 13 0 1 502
+setup  | per     | tsp | 1024 | planes 14 0 0 500 - planes 14 0 0 502
+setup  | per     | tsp | 1024 | planes 14 0 1 500 - planes 14 0 1 502
+# DCalcCtrl 1 on every class (+5: fitted on untextured; textured, offset, bump, offsets dropped, sprites are predictions)
+setup  | per     | tsp | 1024 | planes 1 0 1 500 - planes 1 0 0 500
+setup  | per     | tsp | 1024 | planes 5 0 1 500 - planes 5 0 0 500
+setup  | per     | tsp | 1024 | planes 8 0 1 500 - planes 8 0 0 500
+setup  | per     | tsp | 1024 | planes 15 0 1 500 - planes 15 0 0 500
+setup  | per     | tsp | 1024 | planes 8 0 1 500 - planes 8 0 1 502
+# sprites = quads (layout 8): untextured, 565 modulate, decal, offset; DCalcCtrl 0 / 1; and each against its quad (0)
+setup  | per     | tsp | 1024 | planes 0 0 0 800 - planes 0 0 0 802
+setup  | per     | tsp | 1024 | planes 0 0 1 800 - planes 0 0 1 802
+setup  | per     | tsp | 1024 | planes 0 0 0 800 - planes 0 0 0 802 - planes 0 0 0 500 + planes 0 0 0 502
+setup  | per     | tsp | 1024 | planes 1 0 0 800 - planes 1 0 0 802
+setup  | per     | tsp | 1024 | planes 1 0 1 800 - planes 1 0 1 802
+setup  | per     | tsp | 1024 | planes 1 0 0 800 - planes 1 0 0 802 - planes 1 0 0 500 + planes 1 0 0 502
+setup  | per     | tsp | 1024 | planes 2 0 0 800 - planes 2 0 0 802
+setup  | per     | tsp | 1024 | planes 2 0 1 800 - planes 2 0 1 802
+setup  | per     | tsp | 1024 | planes 2 0 0 800 - planes 2 0 0 802 - planes 2 0 0 500 + planes 2 0 0 502
+setup  | per     | tsp | 1024 | planes 5 0 0 800 - planes 5 0 0 802
+setup  | per     | tsp | 1024 | planes 5 0 1 800 - planes 5 0 1 802
+setup  | per     | tsp | 1024 | planes 5 0 0 800 - planes 5 0 0 802 - planes 5 0 0 500 + planes 5 0 0 502
+# mipmapping +0: the slope over 512 .. 1024 seen triangles (dcalc 256 quads 2x2, 1024 quads 1x1) of 565 mipmapped point,
+# bilinear, trilinear A, DCalcCtrl 0 / 1. (T7's planes of one N carry a one-time 84 clk at the TSP's start in the RTL, the
+# first mipmapped bilinear fill: reported below)
+setup  | slope   | tsp | 512 = dcalc 7 11 0 0 - dcalcH 7 11 0 0 | 1024 = dcalc 7 5 0 0 - dcalcH 7 5 0 0
+setup  | slope   | tsp | 512 = dcalc 7 11 1 0 - dcalcH 7 11 1 0 | 1024 = dcalc 7 5 1 0 - dcalcH 7 5 1 0
+setup  | slope   | tsp | 512 = dcalc 8 11 0 0 - dcalcH 8 11 0 0 | 1024 = dcalc 8 5 0 0 - dcalcH 8 5 0 0
+setup  | slope   | tsp | 512 = dcalc 8 11 1 0 - dcalcH 8 11 1 0 | 1024 = dcalc 8 5 1 0 - dcalcH 8 5 1 0
+setup  | slope   | tsp | 512 = dcalc 9 11 0 0 - dcalcH 9 11 0 0 | 1024 = dcalc 9 5 0 0 - dcalcH 9 5 0 0
+setup  | slope   | tsp | 512 = dcalc 9 11 1 0 - dcalcH 9 11 1 0 | 1024 = dcalc 9 5 1 0 - dcalcH 9 5 1 0
+# translucent sorted per pixel = opaque + 1 for every class, with DCalcCtrl 0 / 1 (T7b trk mode 2 against mode 0; quads, sprites)
+setup  | per     | tsp | 1024 | trk 0 2 0 1000 - trk 0 2 0 1002 - trk 0 0 0 1000 + trk 0 0 0 1002
+setup  | per     | tsp | 1024 | trk 0 2 1 1000 - trk 0 2 1 1002 - trk 0 0 1 1000 + trk 0 0 1 1002
+setup  | per     | tsp | 1024 | trk 1 2 0 1000 - trk 1 2 0 1002 - trk 1 0 0 1000 + trk 1 0 0 1002
+setup  | per     | tsp | 1024 | trk 1 2 1 1000 - trk 1 2 1 1002 - trk 1 0 1 1000 + trk 1 0 1 1002
+setup  | per     | tsp | 1024 | trk 2 2 0 1000 - trk 2 2 0 1002 - trk 2 0 0 1000 + trk 2 0 0 1002
+setup  | per     | tsp | 1024 | trk 2 2 1 1000 - trk 2 2 1 1002 - trk 2 0 1 1000 + trk 2 0 1 1002
+setup  | per     | tsp | 1024 | trk 0 2 0 11000 - trk 0 2 0 11002 - trk 0 0 0 11000 + trk 0 0 0 11002
+setup  | per     | tsp | 1024 | trk 0 2 1 11000 - trk 0 2 1 11002 - trk 0 0 1 11000 + trk 0 0 1 11002
+setup  | per     | tsp | 1024 | trk 1 2 0 11000 - trk 1 2 0 11002 - trk 1 0 0 11000 + trk 1 0 0 11002
+setup  | per     | tsp | 1024 | trk 1 2 1 11000 - trk 1 2 1 11002 - trk 1 0 1 11000 + trk 1 0 1 11002
+setup  | per     | tsp | 1024 | trk 2 2 0 11000 - trk 2 2 0 11002 - trk 2 0 0 11000 + trk 2 0 0 11002
+setup  | per     | tsp | 1024 | trk 2 2 1 11000 - trk 2 2 1 11002 - trk 2 0 1 11000 + trk 2 0 1 11002
+# reported: the untextured / 565 slopes of dcalc (the fitted numbers in other scenes), T7's mipmapped planes (the one-time
+# first fill, MT6), translucent pre-sorted (the ISP's ~38-40 a seen primitive, an ISP mechanism: T7b), punch through incl.
+# PT 58 (GAP), the absolute per-object translucent sorted costs
+setup  | rslope  | tsp | 512 = dcalc 1 11 0 0 - dcalcH 1 11 0 0 | 1024 = dcalc 1 5 0 0 - dcalcH 1 5 0 0
+setup  | rslope  | tsp | 512 = dcalc 1 11 1 0 - dcalcH 1 11 1 0 | 1024 = dcalc 1 5 1 0 - dcalcH 1 5 1 0
+setup  | rslope  | tsp | 512 = dcalc 3 11 0 0 - dcalcH 3 11 0 0 | 1024 = dcalc 3 5 0 0 - dcalcH 3 5 0 0
+setup  | rslope  | tsp | 512 = dcalc 3 11 1 0 - dcalcH 3 11 1 0 | 1024 = dcalc 3 5 1 0 - dcalcH 3 5 1 0
+setup  | rper    | tsp | 1024 | planes 9 0 0 500 - planes 9 0 0 502
+setup  | rper    | tsp | 1024 | planes 9 0 1 500 - planes 9 0 1 502
+setup  | rper    | tsp | 1024 | planes 9 0 0 800 - planes 9 0 0 802
+setup  | rper    | tsp | 1024 | planes 9 0 1 800 - planes 9 0 1 802
+setup  | rper    | tsp | 1024 | planes 0 2 0 500 - planes 0 2 0 502
+setup  | rper    | tsp | 1024 | planes 0 2 1 500 - planes 0 2 1 502
+setup  | rper    | tsp | 1024 | planes 1 2 0 500 - planes 1 2 0 502
+setup  | rper    | tsp | 1024 | planes 1 2 1 500 - planes 1 2 1 502
+setup  | rper    | tsp | 1024 | planes 5 2 0 500 - planes 5 2 0 502
+setup  | rper    | tsp | 1024 | planes 5 2 1 500 - planes 5 2 1 502
+setup  | rper    | tsp | 1024 | planes 8 2 0 500 - planes 8 2 0 502
+setup  | rper    | tsp | 1024 | planes 8 2 1 500 - planes 8 2 1 502
+setup  | rper    | tsp | 1024 | planes 9 2 0 500 - planes 9 2 0 502
+setup  | rper    | tsp | 1024 | planes 9 2 1 500 - planes 9 2 1 502
+setup  | rper    | tsp | 1024 | planes 15 2 0 500 - planes 15 2 0 502
+setup  | rper    | tsp | 1024 | planes 15 2 1 500 - planes 15 2 1 502
+setup  | rper    | tsp | 1024 | planes 0 4 0 500 - planes 0 4 0 502
+setup  | rper    | tsp | 1024 | planes 0 4 1 500 - planes 0 4 1 502
+setup  | rper    | tsp | 1024 | planes 1 4 0 500 - planes 1 4 0 502
+setup  | rper    | tsp | 1024 | planes 1 4 1 500 - planes 1 4 1 502
+setup  | rper    | tsp | 1024 | planes 5 4 0 500 - planes 5 4 0 502
+setup  | rper    | tsp | 1024 | planes 5 4 1 500 - planes 5 4 1 502
+setup  | rper    | tsp | 1024 | planes 8 4 0 500 - planes 8 4 0 502
+setup  | rper    | tsp | 1024 | planes 8 4 1 500 - planes 8 4 1 502
+setup  | rper    | tsp | 1024 | planes 9 4 0 500 - planes 9 4 0 502
+setup  | rper    | tsp | 1024 | planes 9 4 1 500 - planes 9 4 1 502
+setup  | rper    | tsp | 1024 | planes 15 4 0 500 - planes 15 4 0 502
+setup  | rper    | tsp | 1024 | planes 15 4 1 500 - planes 15 4 1 502
+setup  | rper    | tsp | 1024 | trk 0 2 0 1000 - trk 0 2 0 1002
+setup  | rper    | tsp | 1024 | trk 0 2 1 1000 - trk 0 2 1 1002
+setup  | rper    | tsp | 1024 | trk 1 2 0 1000 - trk 1 2 0 1002
+setup  | rper    | tsp | 1024 | trk 1 2 1 1000 - trk 1 2 1 1002
+setup  | rper    | tsp | 1024 | trk 2 2 0 1000 - trk 2 2 0 1002
+setup  | rper    | tsp | 1024 | trk 2 2 1 1000 - trk 2 2 1 1002

@@ -13,7 +13,7 @@
 // ref_copies*.h files. Code around the blocks (a wrapper function, the captures a lambda needs) is ours and is not
 // checked.
 //
-// PLAN 1.1's table, at refsw3 4f3efe15, and where each copy is:
+// PLAN 1.1's table, at refsw3 041577bb, and where each copy is:
 //   the setup part of RasterizeTriangle, CulledBySize / CulledByFacing (M2)    tb/isp_edge/ref_copies_edge.h (edge-setup,
 //                                       edge-rows, edge-cull), tb/fp/ref_copies.h (fp-cull); M4's tb/isp_setup copies
 //   the background key block of RenderCORE (M1)                             tb/fp/ref_copies.h fp-bgkey (p2ref::bg_key)
@@ -255,6 +255,7 @@ inline void RenderFrame(Phases phases)
     bool prevWrittenOut = false;        // the entry before this one was written out to the framebuffer
     bool havePrev = false;              // there was an entry before this one
     int prevTileX = 0, prevTileY = 0;   // its tile
+    KownRenderStart();                  // the TSP's set-up store is empty at a render's start (K-OWN)
 // P2REF-END core-prev
     do {
         auto step = ReadRegionArrayEntry(base, &entry);
@@ -532,8 +533,8 @@ static bool PixelFlush_tsp(const FpuEntry *entry, PixPos p, const pvrfp::Fp& W, 
     };
 // P2REF-END tsp-lambdas
 
-// P2REF-COPY tsp-texture refsw_tile.cpp Color offs = offsKept;      // this pixel's offset colour (without the offset bit: the kept one, for a bump map)
-    Color offs = offsKept;      // this pixel's offset colour (without the offset bit: the kept one, for a bump map)
+// P2REF-COPY tsp-texture refsw_tile.cpp Color offs = kownRead[InVolume ? 1 : 0];    // this pixel's offset colour (without the offset bit: the copy of K-OWN its set-up took)
+    Color offs = kownRead[InVolume ? 1 : 0];    // this pixel's offset colour (without the offset bit: the copy of K-OWN its set-up took)
     if (pp_Texture) {
         if (dump_textures) {
 
@@ -553,7 +554,6 @@ static bool PixelFlush_tsp(const FpuEntry *entry, PixPos p, const pvrfp::Fp& W, 
         }
         if (pp_Offset) {
             offs = bump ? bumpLight() : InterpolateOffs<pp_CheapShadows>(entry->ips.Ofs[InVolume ? 1 : 0], p, W, InVolume);
-            offsKept = bumpLight();
         }
     }
 // P2REF-END tsp-texture
@@ -715,6 +715,20 @@ void RenderParamTags(int tileX, int tileY) {
         const int y = span.y;
         PlaneStepper3::SpanStart = span.x;
         RENDLOG("SPAN: %d %d %d %08X %d", y, span.x, span.len, span.tag, (int)rm);
+        {
+            // the run's look-ups in the set-up store (K-OWN, above): each volume its pixels use, volume 0 first
+            ISP_BACKGND_T_type t { .full = span.tag };
+            bool need[2] = { false, false };
+            for (int x = span.x; x < span.x + span.len; x++) {
+                const bool volHit = (stencilBuffer[y * 32 + x] & 0b001) == 0b001;
+                const bool inVol = volHit && t.shadow && rm != RM_PUNCHTHROUGH_PASS0 && rm != RM_PUNCHTHROUGH_PASSN;
+                need[inVol ? 1 : 0] = true;
+            }
+            const auto& Entry = GetFpuEntry(&rect, rm, t);
+            for (u32 v = 0; v < 2; v++)
+                if (need[v])
+                    KownLookup(Entry, t, v);
+        }
         for (int x = span.x; x < span.x + span.len; x++) {
             auto index = y * 32 + x;
             ISP_BACKGND_T_type t { .full = span.tag };

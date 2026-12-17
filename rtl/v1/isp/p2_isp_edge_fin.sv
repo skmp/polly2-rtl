@@ -1,5 +1,5 @@
 // p2_isp_edge_fin: the blocking of one edge in one tile into p2_edge_t, from the tile's start and the edge's steps (refcore
-// pvr_isp_edge.h EdgeTile::Setup L203-293 at refsw3 4f3efe15; isp 8.3, 8.5; ARCHITECTURE 2.4, 3.4.4 step 4; num 5.1). The
+// pvr_isp_edge.h EdgeTile::Setup L203-293 at refsw3 041577bb; isp 8.3, 8.5; ARCHITECTURE 2.4, 3.4.4 step 4; num 5.1). The
 // fixed logic after the arithmetic: p2_isp_edge_block (M2's fixed-latency unit) feeds it the start it computes, and
 // p2_isp_setup (M4) the start its microprogram computed on p2_isp_alu; the rules are one copy here.
 //

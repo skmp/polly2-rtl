@@ -1,5 +1,5 @@
 // p2_isp_cut: the ISP side of a SHADE pass (PLAN M7; ARCHITECTURE 3.4.8, 2.3; isp 12.1, 12.3, 4.4; tsp 3.1; refcore
-// refsw_tile.cpp SpanGen<rm>, RenderParamTags's ISP-side effects and tilePixelsShaded at refsw3 4f3efe15).
+// refsw_tile.cpp SpanGen<rm>, RenderParamTags's ISP-side effects and tilePixelsShaded at refsw3 041577bb).
 //
 // Commands from p2_isp_ctl, one held while the one before is cut (cmd_rdy: the slot is free):
 //   SHADE(rm, opinpt, last)  cut the tile's runs of the pass. Per row j = 0 .. 31:

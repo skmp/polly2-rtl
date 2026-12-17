@@ -1,0 +1,16 @@
+# tb/frames/order_expected.txt: the cells whose pixels differ from refsw3 041577bb only through the TSP's order (PLAN 5 D18
+# (a), MT4; docs/timing.md 16.7, 21), checked by tools/gate/order_expected.py in make tsp-tile / tsp-tile-full (gate tsp-tile):
+# a case that enters or leaves the list, or whose counts change, fails the gate. Built from accepted runs with --write
+# (review the diff); only the cases a run ran are checked. The store issues a run whose entries are set up ahead of older
+# runs waiting for setups (T6), so within a SHADE pass the pixels' order differs from refsw3's sorter order; a pass's runs
+# are pixel-disjoint, and only tspAlphaStuck (and what a later blend reads of such pixels) can see it. The offset colour a
+# reader is lit by is K-OWN's copy, taken at the set-ups in the runs' queue order (PLAN D20 (1) "As decided", refsw3
+# 041577bb and the RTL alike), so it is not in this class (MT4's P2_TSP_OT_ORDER stop-gap is gone).
+# The console's own order-dependent pixels are checked elsewhere: the D19 probe's stuck alpha (sort off 18 / 14 zero lines,
+# refsw3 16 / 16, D20 (2)) and K-OWN's readers in every configuration, gated against the console in make timing T=setup
+# (tools/timing/gate_d19.py, gate_kown.py); offspersist (fit/hw) equal to the console in frames-hw.
+# A punch-through pixel's feedback fail bit read from the stuck alpha counts with its pixel (tsp-tile).
+#   tsp-tile <case> <pixel differences> <pass ends> <buffer / video memory words> <reason> | <console evidence>
+#   frames <case> <configuration> r<render> <words that differ> <reason> | <console evidence>   (make frames / frames-full,
+#     gate frames: tools/gate/frames_cmp.py puts a listed render, and the renders after it in its case, in their own class)
+frames gen_113 vary r0 13 tspAlphaStuck (scenegen, +vramvary only: the 13 words differ in alpha alone (00 against 96); the same render with P2_TSP_OVERTAKE 0 equals refsw3-offline 041577bb, and K-OWN's copies do not depend on the order (set-ups in look-up order), so the overtaking's order through the stuck alpha) | the console's stuck alpha follows the clocked order (D19 family 4 v 3 / 9 sort off: line 18, 14 zero lines, refsw3 16 / 16; gated in make timing T=setup); this scene itself none archived (synthetic)

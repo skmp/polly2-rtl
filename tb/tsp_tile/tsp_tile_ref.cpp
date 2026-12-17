@@ -70,7 +70,7 @@ void PassHook(bool after, refcore::RenderMode rm, int, int, void*)
     } else {
         Pass& p = *ctx.pass;
         p.npix = R.pix.size() - p.pix0;
-        p.offsKept = p2ref::offs_kept().raw;
+        p.kown = p2ref::kown_reg().raw;
         p.stuck = p2ref::alpha_stuck();
         static uint32_t b1[1024], b2[1024];
         for (int i = 0; i < 1024; i++) {
@@ -93,6 +93,9 @@ bool PixelHook(bool atest, const refcore::FpuEntry* e, refcore::PixPos p, uint32
     const uint32_t tvi = inVol && !FPU_SHAD_SCALE.intensity_shadow ? 1 : 0;
     const refcore::TSP tsp = e->params.tsp[tvi];
     x.tsp = tsp.full;
+    x.tag = tag;
+    // the pixel reads the tile's stuck alpha (the order's, PLAN D18 (a))
+    x.ordDep = p2ref::alpha_stuck();
     const bool at = p2ref::pixel_flush_tsp(atest, e, p, idx, invW, inVol, tag);
     x.at = at;
     x.wr = !x.ro && !(tsp.SrcSelect && tsp.DstSelect);
@@ -147,7 +150,7 @@ void render(Render& R, int maxPasses)
         R.buf0[1][i] = p2ref::color(2, i);
     }
     R.sel0 = p2ref::tile_buffer_sel();
-    R.offsKept0 = p2ref::offs_kept().raw;
+    R.kown0 = p2ref::kown_reg().raw;
     uint8_t* vram = p2ref::vram();
     R.vramPre.assign(vram, vram + 8 * 1024 * 1024);
 
@@ -167,7 +170,7 @@ void render(Render& R, int maxPasses)
         R.bufEnd[1][i] = p2ref::color(2, i);
     }
     R.selEnd = p2ref::tile_buffer_sel();
-    R.offsKeptEnd = p2ref::offs_kept().raw;
+    R.kownEnd = p2ref::kown_reg().raw;
     // the 64-bit words the render changed (its write-out)
     R.wrote.assign((8u << 20) / 8 / 64, 0);
     const uint64_t* a = (const uint64_t*)R.vramPre.data();

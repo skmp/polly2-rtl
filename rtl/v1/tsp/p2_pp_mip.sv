@@ -1,4 +1,4 @@
-// p2_pp_mip: the pixel pipe's P3 mipmap level (PLAN M10; ARCHITECTURE 3.7.7 P3; tsp 8.2, 8.3 at refsw3 4f3efe15:
+// p2_pp_mip: the pixel pipe's P3 mipmap level (PLAN M10; ARCHITECTURE 3.7.7 P3; tsp 8.2, 8.3 at refsw3 041577bb:
 // pvr_tsp_plane.h MipSelect from `Fp one` on, refsw_tile.cpp PixelFlush_tsp's mipChoose). D = K w^2 in 8-bit floats; K8
 // is the entry's (p2_tsp_setup, M9), w the divider's reciprocal of the point's 1/w (p2_pp_div's o_q[0]):
 //

@@ -1,4 +1,4 @@
-// p2_tex_filter: the pixel pipe's P6 filter (PLAN M11; ARCHITECTURE 3.8; tsp 11 at refsw3 4f3efe15: refsw_tile.cpp
+// p2_tex_filter: the pixel pipe's P6 filter (PLAN M11; ARCHITECTURE 3.8; tsp 11 at refsw3 041577bb: refsw_tile.cpp
 // TextureFilter from the four fetched texels on). The four decoded texels (p2_tex_decode, taps 00, 01, 10, 11) to the
 // point's texel, registered (the P6 register) with the point:
 //

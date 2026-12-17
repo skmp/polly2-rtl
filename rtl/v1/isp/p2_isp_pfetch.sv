@@ -1,6 +1,6 @@
 // p2_isp_pfetch: the ISP's parameter fetch and primitive assembly (PLAN M6; ARCHITECTURE 3.4.3; isp 3.3-3.5; refcore
 // refsw_lists.cpp RenderTriangleStrip / RenderTriangleArray / RenderQuadArray, CoreTagFromDesc, refsw_tile.cpp
-// decode_pvr_vertices at refsw3 4f3efe15). It takes p2_isp_olw's entries, reads what the ISP needs of their parameter
+// decode_pvr_vertices at refsw3 041577bb). It takes p2_isp_olw's entries, reads what the ISP needs of their parameter
 // blocks through client C2 of p2_mem (the ISP/TSP word and each corner's x, y, z), and hands p2_isp_setup one assembled
 // primitive (p2_asm_t) at a time, in list order.
 //

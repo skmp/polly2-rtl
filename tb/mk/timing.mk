@@ -31,10 +31,10 @@ p2-offline-tprobe: p2-offline
 #                                console's archived logs (tools/timing/gate_order.py on tb/timing/order.txt); no fit
 .PHONY: timing
 timing:
-	@[ -n "$(T)" ] || { echo "make timing T=<stage> (isp, ispq, order)"; exit 2; }
+	@[ -n "$(T)" ] || { echo "make timing T=<stage> (isp, ispq, order, setup)"; exit 2; }
 	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --stage $(T)
 #   make timing-mutants T=<T>    the stage's mutants (tb/timing/mutants_<T>.txt), "timing-<T>-mutants: PASS"
 .PHONY: timing-mutants
 timing-mutants:
-	@[ -n "$(T)" ] || { echo "make timing-mutants T=<stage> (isp, ispq, order)"; exit 2; }
+	@[ -n "$(T)" ] || { echo "make timing-mutants T=<stage> (isp, ispq, order, setup)"; exit 2; }
 	+@MAKE="$(MAKE)" bash tools/timing/gate_timing.sh --stage-mutants $(T)

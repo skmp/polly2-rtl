@@ -1,5 +1,5 @@
 // p2_isp_edge_line: the part of EdgeTile::Setup that does not depend on the tile, per edge a -> b (refcore
-// pvr_isp_edge.h L183-203 at refsw3 4f3efe15; isp 8.3; num 5.1: "c, dx and dy do not depend on the tile").
+// pvr_isp_edge.h L183-203 at refsw3 041577bb; isp 8.3; num 5.1: "c, dx and dy do not depend on the tile").
 //
 //   c        = sw(Sub(sw(xb ya), sw(xa yb)))          the constant from absolute coordinates [covmeas rule 1]
 //   dx, dy   = Sub(xa, xb), Sub(ya, yb)

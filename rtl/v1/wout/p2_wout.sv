@@ -1,6 +1,6 @@
 // p2_wout: the write-out (PLAN M12; ARCHITECTURE 3.10; tsp 17.2-17.4): a finished tile from the secondary tile buffer to
 // the framebuffer, through the scaler, the pixel clip, the strip buffer, the pack and the dither, on C5. refcore
-// refsw_lists.cpp RenderCORE at refsw3 4f3efe15: its write-out of an entry (copy core-writeout), putRow, filtered,
+// refsw_lists.cpp RenderCORE at refsw3 041577bb: its write-out of an entry (copy core-writeout), putRow, filtered,
 // emitRows, endStream and the frame's end (core-endframe); put is p2_wout_put.
 //
 //   start(tx, ty)   p2_tbuf's WRITE action (after the swap: the secondary buffer is the finished tile). By SCALER_CTL's

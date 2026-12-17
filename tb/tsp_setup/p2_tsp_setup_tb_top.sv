@@ -48,18 +48,19 @@ module p2_tsp_setup_tb_top
   output logic [4:0]                        out_x,
   output logic [4:0]                        out_lenm1,
   output logic [31:0]                       out_vmask,
+  output logic [2:0]                        out_rm,        // the overtaking's match (two runs alike but for rm)
   output logic                              out_nd,
   output logic [1:0]                        out_need,
-  output logic [3:0]                        out_idx0,
-  output logic [3:0]                        out_idx1,
+  output logic [P2_TSP_SIDX_BITS-1:0]                        out_idx0,
+  output logic [P2_TSP_SIDX_BITS-1:0]                        out_idx1,
   input  logic                              rel_v,
   input  logic [1:0]                        rel_need,
-  input  logic [3:0]                        rel_idx0,
-  input  logic [3:0]                        rel_idx1,
+  input  logic [P2_TSP_SIDX_BITS-1:0]                        rel_idx0,
+  input  logic [P2_TSP_SIDX_BITS-1:0]                        rel_idx1,
   input  logic                              hold,
   // ---- the read port
   input  logic                              rd_v,
-  input  logic [3:0]                        rd_idx,
+  input  logic [P2_TSP_SIDX_BITS-1:0]                        rd_idx,
   input  logic [3:0]                        rd_word,
   output logic [31:0]                       rh_isp,
   output logic [31:0]                       rh_tsp,
@@ -121,18 +122,20 @@ module p2_tsp_setup_tb_top
   assign out_x     = out_item.x;
   assign out_lenm1 = out_item.lenm1;
   assign out_vmask = out_item.vmask;
+  assign out_rm    = 3'(out_item.rm);
 
   // ---------------------------------------------------------------------------------------------- the store
   logic                  jb_v, jb_rdy;
   p2_tsp_job_t           jb;
   logic                  sh_v, sp_v, sk_v, done;
-  logic [3:0]            sh_idx, sp_idx, sk_idx, done_idx, sp_plane;
+  logic [P2_TSP_SIDX_BITS-1:0] sh_idx, sp_idx, sk_idx, done_idx;
+  logic [3:0]            sp_plane;
   p2_tsp_hdr_t           sh_w, rd_hdr;
   p2_tsp_plane_t         sp_w, rd_plane;
   p2_tsp_k_t             sk_w, rd_k;
-  logic [1:0][3:0]       oidx;
+  logic [1:0][P2_TSP_SIDX_BITS-1:0] oidx;
   p2_tsp_store u_store (
-    .clk, .rst, .flush,
+    .cache_off(1'b0), .clk, .rst, .flush,
     .in_v, .in_rdy, .in_item, .in_nd,
     .out_v, .out_rdy, .out_item, .out_nd, .out_need, .out_idx(oidx),
     .rel_v, .rel_need, .rel_idx({rel_idx1, rel_idx0}),
@@ -183,9 +186,9 @@ module p2_tsp_setup_tb_top
   p2_tsp_uword_t uw_tap;
   logic [P2_TSP_PC_BITS-1:0] pc_tap;
   p2_tsp_setup u_setup (
-    .clk, .rst, .pr_v, .pr_rdy, .pr, .fpu_shad_scale, .fpu_perp_val, .hold, .rs_a('0), .rs_b('0), .rs_p(),
+    .clk, .rst, .pr_v, .pr_rdy, .pr, .fpu_shad_scale, .fpu_perp_val, .hold, .alu_own(), .rs_a('0), .rs_b('0), .rs_p(),
     .sh_v, .sh_idx, .sh_w, .sp_v, .sp_idx, .sp_plane, .sp_w, .sk_v, .sk_idx, .sk_w, .done, .done_idx,
-    .idle(t_setup_idle), .t_issue, .t_cls, .t_pc(pc_tap), .t_uw(uw_tap), .t_wv(), .t_wrd());
+    .idle(t_setup_idle), .kr_we(1'b0), .kr_wdata('0), .kown_reg(), .t_issue, .t_cls, .t_pc(pc_tap), .t_uw(uw_tap), .t_wv(), .t_wrd());
   assign t_pc     = 6'(pc_tap);
   assign t_accept = sh_v;
   assign t_done   = done;

@@ -8,8 +8,8 @@
 // controller does). The testbench loads / reads the buffers through p2_tbuf's debug port. It feeds the runs of every
 // SHADE pass of every entry, the entries' tiles (er_*, run start's) and records, the registers (PALETTE_RAM and FOG_TABLE
 // through their write ports), takes the punch-through feedback with random back-pressure, may hold the pipe
-// (`ext_stall`), and checks every tile-buffer write (the tap `wr_*`), every feedback message, offsKept after each pass
-// (as the pass's eop point leaves P7), the stuck alpha (as it leaves P10) and every write-out read of buffer 2 (wo_*).
+// (`ext_stall`), and checks every tile-buffer write (the tap `wr_*`), every feedback message, K-OWN's register
+// (p2_tsp_setup) at the render's end, the stuck alpha (as the pass's eop point leaves P10) and every write-out read of buffer 2 (wo_*).
 module p2_tsp_tile_tb_top
   import p2_regs_pkg::*;
   import p2_pkg::*;
@@ -47,9 +47,10 @@ module p2_tsp_tile_tb_top
   input  logic                              ft_we,
   input  logic [6:0]                        ft_idx,
   input  logic [15:0]                       ft_wdata,
-  input  logic                              ok_we,
-  input  logic [31:0]                       ok_wdata,
-  output logic [31:0]                       offs_kept,
+  input  logic                              kr_we,         // K-OWN's register (p2_tsp_setup): the load port, the value
+  input  logic [31:0]                       kr_wdata,
+  output logic [31:0]                       kown_reg,
+  input  logic                              cache_off,     // SPAN_SORT_CFG bit 16 (the TSP cache bypassed)
   // ---- the sorter's items
   input  logic                              in_v,
   output logic                              in_rdy,
@@ -115,7 +116,7 @@ module p2_tsp_tile_tb_top
   input  logic [31:0]                       vh_rsp_data [2],
   input  logic [2:0]                        vh_rsp_src [2],
   // ---- taps
-  output logic                              t_p7,           // a point leaves P7: its flags, offs_kept after it
+  output logic                              t_p7,           // a point leaves P7: its flags
   output logic                              t_p7_eop,
   output logic                              t_p7_null,
   output logic                              t_p10,          // a point leaves P10
@@ -126,6 +127,9 @@ module p2_tsp_tile_tb_top
   output logic [2:0]                        t_p10_rm,
   output logic [9:0]                        t_p10_idx,
   output logic                              t_p10_ro,
+  output logic [31:0]                       t_p10_tag,     // MT4: the point's primitive (the report)
+  output logic [31:0]                       t_p10_isp,
+  output logic [31:0]                       t_p10_tcw,
   output logic                              t_stuck,
   output logic                              t_at,
   output logic                              t_stall,
@@ -163,7 +167,8 @@ module p2_tsp_tile_tb_top
   logic                  jb_v, jb_rdy;
   p2_tsp_job_t           jb;
   logic                  sh_v, sp_v, sk_v, done;
-  logic [3:0]            sh_idx, sp_idx, sk_idx, done_idx, sp_plane;
+  logic [P2_TSP_SIDX_BITS-1:0] sh_idx, sp_idx, sk_idx, done_idx;
+  logic [3:0]            sp_plane;
   p2_tsp_hdr_t           sh_w, rw_hdr;
   p2_tsp_plane_t         sp_w;
   p2_tsp_k_t             sk_w, rw_k;
@@ -171,15 +176,15 @@ module p2_tsp_tile_tb_top
   logic                  hd_v, hd_rdy, hd_nd;
   p2_rs_t                hd_item;
   logic [1:0]            hd_need;
-  logic [1:0][3:0]       hd_idx;
+  logic [1:0][P2_TSP_SIDX_BITS-1:0] hd_idx;
   logic                  rel_v;
   logic [1:0]            rel_need;
-  logic [1:0][3:0]       rel_idx;
+  logic [1:0][P2_TSP_SIDX_BITS-1:0] rel_idx;
   logic                  rw_v;
-  logic [3:0]            rw_idx;
+  logic [P2_TSP_SIDX_BITS-1:0] rw_idx;
   logic [1:0]            rw_row;
   p2_tsp_store u_store (
-    .clk, .rst, .flush,
+    .cache_off, .clk, .rst, .flush,
     .in_v(in_v && (!in_eoe || eqi_rdy)), .in_rdy(st_in_rdy), .in_item, .in_nd,
     .out_v(hd_v), .out_rdy(hd_rdy), .out_item(hd_item), .out_nd(hd_nd), .out_need(hd_need), .out_idx(hd_idx),
     .rel_v, .rel_need, .rel_idx,
@@ -206,14 +211,14 @@ module p2_tsp_tile_tb_top
     .pr_v, .pr_rdy, .pr, .idle(t_fetch_idle),
     .m_v(m3_v), .m_rdy(c_rdy[P2_C_TSP_PFETCH]), .m_addr(m3_addr), .m_rv(c_rv[P2_C_TSP_PFETCH]), .m_rrdy(m3_rrdy),
     .m_rdata(c_rdata[P2_C_TSP_PFETCH][31:0]));
-  logic                       hold;
+  logic                       hold, alu_own;
   p2_fp16_t [P2_TSP_NM-1:0]   rs_a;
   logic [P2_TSP_NM-1:0][12:0] rs_b;
   p2_tsp_rsp_t [P2_TSP_NM-1:0] rs_p;
   p2_tsp_setup u_setup (
-    .clk, .rst, .pr_v, .pr_rdy, .pr, .fpu_shad_scale, .fpu_perp_val, .hold, .rs_a, .rs_b, .rs_p,
+    .clk, .rst, .pr_v, .pr_rdy, .pr, .fpu_shad_scale, .fpu_perp_val, .hold, .alu_own, .rs_a, .rs_b, .rs_p,
     .sh_v, .sh_idx, .sh_w, .sp_v, .sp_idx, .sp_plane, .sp_w, .sk_v, .sk_idx, .sk_w, .done, .done_idx,
-    .idle(t_setup_idle), .t_issue(), .t_cls(), .t_pc(), .t_uw(), .t_wv(), .t_wrd());
+    .idle(t_setup_idle), .kr_we, .kr_wdata, .kown_reg, .t_issue(), .t_cls(), .t_pc(), .t_uw(), .t_wv(), .t_wrd());
   always_comb begin
     c_v     = '0;
     c_addr  = '0;
@@ -261,7 +266,7 @@ module p2_tsp_tile_tb_top
     .er_v, .er_rdy, .er_tilex, .er_tiley,
     .in_v(hd_v), .in_rdy(hd_rdy), .in_item(hd_item), .in_need(hd_need), .in_idx(hd_idx),
     .rw_v, .rw_idx, .rw_row, .rw_hdr, .rw_k, .rw_plane,
-    .hold, .rs_a, .rs_b, .rs_p,
+    .hold, .alu_own, .rs_a, .rs_b, .rs_p,
     .o_v(rd_v), .o_rdy(rd_rdy), .o_d(rd_d),
     .t_busy(t_rs_busy), .t_reload(), .t_mul());
   logic          q_v, q_rdy, cred_ret;
@@ -281,7 +286,7 @@ module p2_tsp_tile_tb_top
     .clk, .rst, .flush,
     .text_control, .pal_ram_ctrl(pal_ram_ctrl[1:0]), .half_tex(half_offset[2]), .fog_col_ram, .fog_col_vert,
     .fog_density(fog_density[15:0]), .fog_clamp_max, .fog_clamp_min, .pt_alpha_ref,
-    .pal_we, .pal_widx, .pal_wdata, .ft_we, .ft_idx, .ft_wdata, .ok_we, .ok_wdata, .offs_kept,
+    .pal_we, .pal_widx, .pal_wdata, .ft_we, .ft_idx, .ft_wdata,
     .q_v, .q_rdy, .q_d, .cred_ret,
     .m_v(m4_v), .m_rdy(c_rdy[P2_C_TEX]), .m_addr(m4_addr), .m_rv(c_rv[P2_C_TEX]), .m_rrdy(m4_rrdy),
     .m_rdata(c_rdata[P2_C_TEX]),
@@ -333,4 +338,7 @@ module p2_tsp_tile_tb_top
   assign t_p10_rm   = p10c.rm;
   assign t_p10_idx  = {p10c.y, p10c.x};
   assign t_p10_ro   = p10c.ro;
+  assign t_p10_tag  = p10c.tag;
+  assign t_p10_isp  = p10c.hdr.isp;
+  assign t_p10_tcw  = p10c.hdr.tcw;
 endmodule

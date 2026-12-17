@@ -1,5 +1,5 @@
 // p2_isp_ctl: the ISP's entry, phase, chunk and pass controller (PLAN M6, M7; ARCHITECTURE 3.4.1; isp 1, 4.1, 4.2, 11;
-// refcore refsw_lists.cpp RenderCORE's entry at refsw3 4f3efe15). The phase order is RenderCORE's:
+// refcore refsw_lists.cpp RenderCORE's entry at refsw3 041577bb). The phase order is RenderCORE's:
 //
 //   Z         !z_keep: buf CLEAR with key bgkey(ISP_BACKGND_D) (p2_zword_pkg, RenderCORE's bgZ block: pvr-tests/bgdepth,
 //             bgtie, bgspec, bgneg, depthgaps_bglow*, depthgaps_bgpin) and tag ISP_BACKGND_T, all 32 bits; z_keep: buf

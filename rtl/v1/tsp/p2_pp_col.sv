@@ -1,4 +1,4 @@
-// p2_pp_col: the pixel pipe's P3 colours (PLAN M10; ARCHITECTURE 3.7.7 P3; tsp 7 at refsw3 4f3efe15: pvr_tsp_plane.h
+// p2_pp_col: the pixel pipe's P3 colours (PLAN M10; ARCHITECTURE 3.7.7 P3; tsp 7 at refsw3 041577bb: pvr_tsp_plane.h
 // ColorRounded, refsw_tile.cpp InterpolateBase / InterpolateOffs; num H15), and the P3 register of the point's other
 // numbers (its control, W and the values, the quotients) for the stages after it.
 //

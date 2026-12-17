@@ -5,7 +5,7 @@
 // them (in the dual mode the L2 glue has the last two, refsw_lists.cpp's own).
 //
 // One p2_core for the whole process (made, and reset, at the first render): the tile buffers, which is buffer 1,
-// offsKept and the ISP's buffers carry from render to render, as refcore's statics do in refsw3-offline. Each render:
+// K-OWN's register (kownReg) and the ISP's buffers carry from render to render, as refcore's statics do in refsw3-offline. Each render:
 //   1. the register block: all 2048 words of pvr_regs (FOG_TABLE and PALETTE_RAM included) through the register port,
 //      in address order, STARTRENDER (0x014) left out; then STARTRENDER;
 //   2. the core is clocked until ev_isp, ev_tsp and ev_vid have all fired and the VRAM model has nothing in flight; the

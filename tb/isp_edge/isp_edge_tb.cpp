@@ -1,5 +1,5 @@
 // isp_edge_tb.cpp: make isp-edge. M2, the ISP edge path (PLAN M2; ARCHITECTURE 3.4.4 steps 1-5, 3.4.5 edge lanes and
-// walk; isp 7.1, 7.2, 8.1-8.6 at refsw3 4f3efe15): p2_isp_edge_setup and p2_isp_edge_raster in lockstep with refsw3's
+// walk; isp 7.1, 7.2, 8.1-8.6 at refsw3 041577bb): p2_isp_edge_setup and p2_isp_edge_raster in lockstep with refsw3's
 // RasterizeTriangle setup (tb/isp_edge/ref_copies_edge.h, verbatim) and pvrisp::EdgeTile::Inside.
 //
 // Every job is a (primitive, tile) pair through the setup, whose result the testbench carries into the raster. Compared:
@@ -864,7 +864,7 @@ void Tria(Dut& dut, const std::string& dir)
 // through p2_isp_edge_setup and p2_isp_edge_raster from their corners (build/vec/<test>.tri), and every row of every
 // such tile must equal the console's page (dreamcast-tests fit/hw/<test>/page<n>.hw.raw.gz: 640 x 480 words 0x00RRGGBB;
 // a pixel is drawn where it is not the background, or, for hugepos_a, where it is white). refsw3 is checked against
-// the same pixels (it has no residual on these pages at 4f3efe15) and CheckSetup compares the RTL with it on the way.
+// the same pixels (it has no residual on these pages at 041577bb) and CheckSetup compares the RTL with it on the way.
 // Each entry also counts, from the corners alone and from the RTL's descriptors, the mechanism its fact is about, and
 // fails if that count is zero (the case would not exercise the rule):
 //   swamp   a start product xb ya or xa yb of 2^128 or more (the swamp); x128: one of exactly 2^128 after the cut to

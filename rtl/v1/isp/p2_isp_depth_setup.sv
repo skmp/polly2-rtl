@@ -1,5 +1,5 @@
 // p2_isp_depth_setup: the ISP depth setup datapath as a fixed-latency unit (PLAN M3; ARCHITECTURE 3.4.4 steps 6-7, 2.4
-// p2_ztile_t; isp 6.3, 9.1-9.5 at refsw3 4f3efe15). One (primitive, tile) pair a clock in, its p2_ztile_t LAT = 2
+// p2_ztile_t; isp 6.3, 9.1-9.5 at refsw3 041577bb). One (primitive, tile) pair a clock in, its p2_ztile_t LAT = 2
 // clocks later; no back-pressure. M4's microprogrammed p2_isp_setup replaces the datapath's sequencing (the
 // scheduler shares the operations with the edge unit's program); the functions are these.
 //

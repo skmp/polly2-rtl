@@ -17,7 +17,7 @@
 #                                     SupSample average and p2ref::combiner / bump / fog / blend;
 #                        tile         every capture, a work item per case (tools/gate/tile_items.py), --vramvary 7: every
 #                                     pixel's tile-buffer write, every feedback message, both buffers after every pass,
-#                                     tspAlphaStuck and offsKept at every pass end, every word at every render's end
+#                                     tspAlphaStuck at every pass end, K-OWN's register at every render's start and end, every word at every render's end
 #   --full             the same on the full set (every fit/hw test, its first 256 renders; every dump; seeds 1-5000), a
 #                      case cut into runs of renders where its cost asks (--renders A-B; tile_items.py --split render);
 #                      with SAMPLE=<seed> (make tsp-tile-full SAMPLE=<seed>, PLAN 0 rule 10) a seeded sample through
@@ -162,7 +162,11 @@ fi
       ms += g("misses ([0-9]+)"); fl += g("fill ([0-9]+)"); fbb += g("feedback block ([0-9]+)"); h += g("held ([0-9]+)")
       dr += g("pass drain ([0-9]+)"); if ($NF != "ok") bad++ }
     /^tsp_tile: [0-9]+ checks, [0-9]+ failures/ { ck += $2; fa += $4 }
+    /^tsp_tile: order \(MT4, PLAN D18\): / { oro += g(": ([0-9]+) pixels shaded"); ord += g(" ([0-9]+) pixel differences")
+      ope += g(" ([0-9]+) pass ends"); owd += g(" ([0-9]+) buffer"); if (g(" ([0-9]+) pixel differences") + g(" ([0-9]+) pass ends") > 0) oc++ }
+    /^tsp_tile: order \(MT4, PLAN D18\) in case / { if (match($0, /in case ([^:]+):/, m) && (g(" ([0-9]+) pixel differences") || g(" ([0-9]+) pass ends"))) ocs = ocs " " m[1] }
     END {
+      printf "tile: order (MT4, PLAN D18; counted, not failed): %d pixels shaded out of refsw3'"'"'s order, %d pixel differences, %d pass ends and %d buffer / video memory words the order explains (tspAlphaStuck), in %d cases:%s\n", oro, ord, ope, owd, oc, ocs
       printf "tile: %d cases (%d not ok), %d renders, %d entries, %d SHADE passes (%d pre-sorted), %d items (%d null), %d pixels, %d tile-buffer writes, %d feedback messages, %d swaps, %d secondary-port reads; %d checks, %d failures\n", nc, bad, r, e, p, ps, it, nl, px, w, fb, sw, wo, ck, fa
       printf "tile: VRAM-race renders %d (%d differences there, their own class: ARCHITECTURE 3.2.1)\n", rr, rd
       printf "tile: clocks %d (reported, not gated: MT6, T8): %.3f a pixel; texture stall %d clk (%d line fills, filling %d clk), feedback block %d, held by the testbench %d, the pass drain %d\n", clk, px ? clk / px : 0, ts, ms, fl, fbb, h, dr }'
@@ -170,4 +174,14 @@ fi
 while IFS= read -r l; do note "$l"; done < "$GATE_DIR/tb.txt"
 grep -qE '(: [0-9]+ checks, [1-9][0-9]* failures|\([1-9][0-9]* not ok\))' "$GATE_DIR/tb.txt" && { GATE_LINES+=("testbench: FAIL"); GATE_FAILED=1; }
 grep -qE '^tile: 0 cases' "$GATE_DIR/tb.txt" && { GATE_LINES+=("tile: no case ran: FAIL"); GATE_FAILED=1; }
+# MT4 (PLAN 5 D18 (a)): the cases whose differences the TSP's order explains, against the pinned list tb/frames/order_expected.txt
+# (the quick gate's items, a case each from its first render; tsp-tile-full splits cases by render, so its counts are
+# reported, not checked)
+if [ "$mode" = --full ]; then
+  python3 tools/gate/order_expected.py --gate tsp-tile "$GATE_DIR"/shards-tile/log_*.txt > "$GATE_DIR/order-expected.log" 2>&1
+  note "order-expected (reported: the full gate splits cases by render): $(grep -c 'tsp_tile: order (MT4, PLAN D18) in case' "$GATE_DIR"/shards-tile/log_*.txt | awk -F: '{ s += $2 } END { print s }') items with pixels out of refsw3's order; $(tail -1 "$GATE_DIR/order-expected.log")"
+else
+  gate_step order-expected python3 tools/gate/order_expected.py --gate tsp-tile --selftest "$GATE_DIR"/shards-tile/log_*.txt
+  note "$(tail -1 "$GATE_DIR/order-expected.log")"
+fi
 gate_end

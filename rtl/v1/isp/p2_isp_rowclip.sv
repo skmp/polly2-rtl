@@ -1,5 +1,5 @@
 // p2_isp_rowclip: the rows of one tile a polygon is stepped on (refcore refsw_tile.cpp RasterizeTriangle L819-847,
-// pvr_isp_edge.h EdgeTile::SetFirstRow L297 at refsw3 4f3efe15; isp 8.6; ARCHITECTURE 2.4 jf / jl / rows_v, 3.4.4 step 5),
+// pvr_isp_edge.h EdgeTile::SetFirstRow L297 at refsw3 041577bb; isp 8.6; ARCHITECTURE 2.4 jf / jl / rows_v, 3.4.4 step 5),
 // from the polygon's row range (p2_isp_rowrange). Shared by M2's p2_isp_edge_setup and M4's p2_isp_setup. Combinational.
 //
 // the row range in the tile, with the row-31 shift (refsw_tile.cpp RasterizeTriangle L819-847, pvr_isp_edge.h

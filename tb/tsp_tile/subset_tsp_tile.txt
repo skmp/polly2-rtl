@@ -44,4 +44,4 @@ trifade         # the trilinear fade of the finished colour
 blend           # BlendingUnit: every instruction pair
 blendsel        # the select bits; tspAlphaStuck
 blendsel2
-offspersist     # offsKept across tiles and renders
+offspersist     # K-OWN's register across tiles and renders (the bump readers' copies)

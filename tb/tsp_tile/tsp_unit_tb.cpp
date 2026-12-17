@@ -13,9 +13,9 @@
 //   shade  P7 - P10 (p2_pp_shade, p2_pp_fog, p2_pp_ss, p2_pp_blend with p2_tbuf): random points (TSP, TCW with bump maps,
 //          ISP Texture / Offset, base, offset and texel colours, 1/w across the fog's range, trilinear k, SupSample's
 //          four points, run-only and alpha-tested pixels, null items with eop / eoe, a pixel's place repeated right after
-//          it: the P10 forward) under random fog registers and table, PT_ALPHA_REF, offsKept and tile-buffer words;
+//          it: the P10 forward) under random fog registers and table, PT_ALPHA_REF, the headers' K-OWN copies and tile-buffer words;
 //          against refsw3: P7 the copy of PixelFlush_tsp's `shade` (ColorCombiner, BumpMapper) on the offset colour
-//          PixelFlush_tsp gives it (the copy of `bumpLight`, InterpolateOffs's, or offsKept), P8 the copy of `fade` of
+//          PixelFlush_tsp gives it (the copy of `bumpLight`, InterpolateOffs's, or the K-OWN copy), P8 the copy of `fade` of
 //          FogUnit (p2ref::fog), P9 the copy of the SupSample average, P10 tspAlphaStuck (PixelFlush_tsp's rule) and
 //          BlendingUnit (p2ref::blend) on the testbench's model of the buffers: the write, or none.
 #include <algorithm>
@@ -93,7 +93,6 @@ struct Tb {
         t->b_hold = 0;
         t->pal_we = 0;
         t->ft_we = 0;
-        t->ok_we = 0;
         t->dbg_we = 0;
         t->flush = 0;
         t->fb_rdy = 1;
@@ -249,7 +248,7 @@ long RunTex(Tb& tb, p2tb::Fails& f, uint64_t seed, long nPts)
 struct ShPt {
     bool null_, eop, eoe, last, ro, atest, super_, hx, hy;
     int rm, idx;
-    uint32_t isp, tsp, tcw, ofsfb, base, offs, tex, k;
+    uint32_t isp, tsp, tcw, ofsfb, kown, base, offs, tex, k;
     bool wneg;
     int wexp;
     uint32_t wmant;
@@ -309,11 +308,6 @@ long RunShade(Tb& tb, p2tb::Fails& f, uint64_t seed, long nPx)
             tb.tick();
         }
     t->dbg_we = 0;
-    uint32_t okModel = (uint32_t)r.u64();
-    t->ok_we = 1;
-    t->ok_wdata = okModel;
-    tb.tick();
-    t->ok_we = 0;
 
     // the points and their expected values, in order
     std::vector<ShPt> pts;
@@ -342,6 +336,7 @@ long RunShade(Tb& tb, p2tb::Fails& f, uint64_t seed, long nPx)
         p.tcw = (uint32_t)r.u64();
         if (r.below(4) == 0) p.tcw = (p.tcw & ~(7u << 27)) | (4u << 27);     // a bump map
         p.ofsfb = (uint32_t)r.u64();
+        p.kown = (uint32_t)r.u64();             // the entry's K-OWN copy (the header's kown)
         p.super_ = !p.null_ && r.below(4) == 0;
         const int npts = p.super_ ? 4 : 1;
         uint32_t e8[4];
@@ -363,9 +358,7 @@ long RunShade(Tb& tb, p2tb::Fails& f, uint64_t seed, long nPx)
             // the reference
             const bool tex = (q.isp >> 25) & 1, ofs = (q.isp >> 24) & 1;
             const bool bump = tex && ((q.tcw >> 27) & 7) == 4;
-            const uint32_t offs = tex && ofs ? (bump ? turef::bump_light(q.ofsfb) : q.offs) : okModel;
-            if (!q.null_ && tex && ofs)
-                okModel = turef::bump_light(q.ofsfb);
+            const uint32_t offs = tex && ofs ? (bump ? turef::bump_light(q.ofsfb) : q.offs) : q.kown;
             q.e7 = turef::shade(q.isp, q.tsp, q.tcw, q.base, q.tex, offs);
             q.fa7 = bump ? 0 : offs >> 24;
             q.e8 = turef::fade(q.isp, q.tsp, q.tcw,
@@ -439,6 +432,7 @@ long RunShade(Tb& tb, p2tb::Fails& f, uint64_t seed, long nPx)
             t->b_tsp = q.tsp;
             t->b_tcw = q.tcw;
             t->b_ofs_fb = q.ofsfb;
+            t->b_kown = q.kown;
             t->b_base = q.base;
             t->b_offs = q.offs;
             t->b_wneg = q.wneg;

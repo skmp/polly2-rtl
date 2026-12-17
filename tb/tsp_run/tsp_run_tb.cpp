@@ -39,6 +39,7 @@
 #include <deque>
 #include <map>
 #include <string>
+#include <set>
 #include <vector>
 
 #include "Vp2_tsp_run_tb_top.h"
@@ -65,6 +66,7 @@ struct Item {
     int ent = 0;                                  // its entry (tile)
     const std::vector<std::pair<int, int>>* rd = nullptr;   // console: (pixel n, reading index)
 };
+
 struct Ent { int tx = 0, ty = 0; };
 
 struct Job {
@@ -81,7 +83,7 @@ struct Stats {
     long jobs = 0, items = 0, nulls = 0, pixels = 0, points = 0, superPts = 0, mixedRuns = 0, mipPts = 0, ofsPts = 0;
     long valChecks = 0;
     uint64_t clk = 0, rsBusy = 0, rsReload = 0, rsMul = 0, drain = 0, p0 = 0, stallClk = 0, setupBusy = 0;
-    long pxqRunsMax = 0, pxqPixMax = 0, pinnedMax = 0, srqMax = 0;
+    long pxqRunsMax = 0, pxqPixMax = 0, pinnedMax = 0, srqMax = 0, overtakes = 0;
     long h7b[4] = {};                              // SupSample's half lines (num H7b): a carry, the window, the truncation, C' < 0
     long h7bPlanes = 0, h7bNegCarry = 0;
 };
@@ -157,7 +159,38 @@ struct Tb {
         bool have = false;        // the pixel's reference is in `ref`
         trref::Pt ref;
         int vsel = 0;
+        // MT4: the store issues a run whose entries are set up ahead of older runs still waiting for their setups
+        // (P2_TSP_OVERTAKE), never past a null item or a pass's / an entry's last item: each run's first point picks the
+        // oldest item not yet seen that it is, before the next such boundary
+        std::vector<char> used, issued;
+        size_t base = 0;            // the oldest item not yet seen
+        size_t ibase = 0;           // the oldest item not yet issued
+        bool inRun = false;
+        std::deque<size_t> iss;     // the items issued, in the store's order, whose points have not started
     };
+
+    // the store's issue this clock: the oldest item not yet issued that equals it, before the next boundary (null, eop,
+    // eoe: one only as the oldest); an issue that is none of them fails (the order rule, P2_TSP_OVERTAKE)
+    void issue(Job& jb, Exp& ex, const char* sect, uint64_t seed)
+    {
+        size_t sel = jb.items.size();
+        for (size_t i = ex.ibase; i < jb.items.size(); i++) {
+            if (ex.issued[i]) continue;
+            const Item& c = jb.items[i];
+            const bool bnd = c.null_ || c.eop || c.eoe;
+            const bool same = c.null_ ? (bool)t->t_iss_null : (!t->t_iss_null && t->t_iss_tag == c.tag && (int)t->t_iss_x == c.x &&
+                              (int)t->t_iss_y == c.y && (int)t->t_iss_lenm1 == c.len - 1 && t->t_iss_vmask == c.vmask);
+            if (same && (!bnd || i == ex.ibase)) { sel = i; break; }
+            if (bnd) break;
+        }
+        if (!f.ok(sel < jb.items.size(), "%s: job %" PRIu64 ": the store issued {null %d tag %08x x %d y %d len %d}, which is none of "
+                  "the items it may issue (the oldest not issued: %zu)", sect, seed, t->t_iss_null, t->t_iss_tag, t->t_iss_x, t->t_iss_y,
+                  t->t_iss_lenm1 + 1, ex.ibase)) { broken = true; return; }
+        if (sel != ex.ibase) st.overtakes++;
+        ex.issued[sel] = 1;
+        ex.iss.push_back(sel);
+        while (ex.ibase < jb.items.size() && ex.issued[ex.ibase]) ex.ibase++;
+    }
 
     static bool SameT(const trref::T& r, bool neg, int exp, uint64_t mant)
     {
@@ -202,6 +235,8 @@ struct Tb {
         size_t ii = 0, ei = 0;
         uint32_t inHold = 0, outHold = 0;
         Exp ex;
+        ex.used.assign(jb.items.size(), 0);
+        ex.issued.assign(jb.items.size(), 0);
         const uint64_t c0 = cyc, limit = 200000 + 400ull * jb.items.size() + 20ull * 32 * 4 * jb.items.size();
         long pts = 0;
         uint64_t tFirst = 0, tLast = 0;
@@ -243,13 +278,14 @@ struct Tb {
             t->eval();
             const bool inTake = t->in_v && t->in_rdy;
             const bool erTake = t->er_v && t->er_rdy;
+            if (t->t_iss) issue(jb, ex, sect, seed);
             if (t->o_take) {
                 check_point(jb, ex, sect, seed);
                 if (!pts) tFirst = cyc;
                 tLast = cyc;
                 pts++;
                 if (outStall && r.below(1000) < (uint64_t)stallPm) outHold = (uint32_t)r.below(outStall);
-                if (ex.item >= jb.items.size()) done = true;
+                if (ex.base >= jb.items.size()) done = true;
             }
             if (t->o_v && !t->o_rdy) st.stallClk++;
             if (t->t_rs_busy) st.rsBusy++;
@@ -290,10 +326,17 @@ struct Tb {
 
     void check_point(Job& jb, Exp& ex, const char* sect, uint64_t seed)
     {
-        if (ex.item >= jb.items.size()) {
+        if (ex.base >= jb.items.size()) {
             f.ok(false, "%s: job %" PRIu64 ": a point after the last item", sect, seed);
             broken = true;
             return;
+        }
+        if (!ex.inRun) {
+            // the item the store issued for this run (issue() matched it); runs leave run start in the issue order
+            size_t sel = ex.base;
+            if (!ex.iss.empty()) { sel = ex.iss.front(); ex.iss.pop_front(); }
+            ex.item = sel;
+            ex.inRun = true;
         }
         const Item& it = jb.items[ex.item];
         const Case* cp = it.null_ ? nullptr : &jb.cs[it.ci];
@@ -305,7 +348,9 @@ struct Tb {
             st.nulls++;
             f.ok(t->o_null && t->o_last && (bool)t->o_eop == it.eop && (bool)t->o_eoe == it.eoe, "%s: a null item's point: null %d last %d "
                  "eop %d eoe %d, expected null, eop %d eoe %d", where, t->o_null, t->o_last, t->o_eop, t->o_eoe, it.eop, it.eoe);
-            ex.item++;
+            ex.used[ex.item] = 1;
+            ex.inRun = false;
+            while (ex.base < jb.items.size() && ex.used[ex.base]) ex.base++;
             ex.n = ex.pt = 0;
             ex.have = false;
             return;
@@ -424,7 +469,12 @@ struct Tb {
         if (pxlast) {
             ex.pt = 0;
             ex.n++;
-            if (ex.n == it.len) { ex.item++; ex.n = 0; }
+            if (ex.n == it.len) {
+                ex.used[ex.item] = 1;
+                ex.inRun = false;
+                while (ex.base < jb.items.size() && ex.used[ex.base]) ex.base++;
+                ex.n = 0;
+            }
         } else {
             ex.pt++;
         }
@@ -673,6 +723,7 @@ int main(int argc, char** argv)
            s.points ? (double)s.clk / s.points : 0.0, s.clk ? 100.0 * s.rsBusy / s.clk : 0.0, s.rsReload, s.rsMul,
            s.clk ? 100.0 * s.p0 / s.clk : 0.0, s.drain, s.stallClk, s.clk ? 100.0 * s.setupBusy / s.clk : 0.0, s.pxqRunsMax,
            s.pxqPixMax, s.pinnedMax, s.srqMax);
+    printf("tsp_run: %ld runs issued ahead of an older one (MT4: the store's overtaking)\n", s.overtakes);
     if (s.h7bPlanes)
         printf("tsp_run: SupSample half lines (num H7b), at runs' starts: %ld planes, %ld where the fractions carry (hyd = F(B'/2) + 1), "
                "%ld beyond the 90 window, %ld with the 62-bit truncation, %ld with C' < 0 (%ld of them carrying)\n", s.h7bPlanes, s.h7b[0],

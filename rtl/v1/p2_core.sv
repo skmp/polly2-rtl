@@ -20,7 +20,7 @@
 //
 // A render: STARTRENDER's `start` restarts p2_seq at REGION_BASE and empties the per-render state (`flush`: the TSP store,
 // run start, the texture cache, the tile buffers' controller, the write-out's stream and strip number). Nothing else is
-// reset by a render: the ISP's buffers, the tile buffers, which is buffer 1 and offsKept carry over (ARCHITECTURE 1.4).
+// reset by a render: the ISP's buffers, the tile buffers, which is buffer 1 and K-OWN's register carry over (ARCHITECTURE 1.4).
 // ev_isp: the run queue accepted the last entry's eoe item (MT2: the ISP's bit is the last run accepted, ARCHITECTURE
 // 3.4.8 [I], docs/timing.md 13); ev_tsp, ev_vid: p2_tbuf_ctl's, held while p2_isp_ctl still runs the last entry's later
 // phases (MT2: a render ends only when the ISP's controller has finished with it). soft_rst (SOFTRESET bit 1) is
@@ -268,7 +268,8 @@ module p2_core
   logic                  jb_v, jb_rdy;
   p2_tsp_job_t           jb;
   logic                  sh_v, sp_v, sk_v, done;
-  logic [3:0]            sh_idx, sp_idx, sk_idx, done_idx, sp_plane;
+  logic [P2_TSP_SIDX_BITS-1:0] sh_idx, sp_idx, sk_idx, done_idx;
+  logic [3:0]            sp_plane;
   p2_tsp_hdr_t           sh_w, rw_hdr;
   p2_tsp_plane_t         sp_w;
   p2_tsp_k_t             sk_w, rw_k;
@@ -276,14 +277,15 @@ module p2_core
   logic                  hd_v, hd_rdy, hd_nd;
   p2_rs_t                hd_item;
   logic [1:0]            hd_need;
-  logic [1:0][3:0]       hd_idx;
+  logic [1:0][P2_TSP_SIDX_BITS-1:0] hd_idx;
   logic                  rel_v;
   logic [1:0]            rel_need;
-  logic [1:0][3:0]       rel_idx;
+  logic [1:0][P2_TSP_SIDX_BITS-1:0] rel_idx;
   logic                  rw_v;
-  logic [3:0]            rw_idx;
+  logic [P2_TSP_SIDX_BITS-1:0] rw_idx;
   logic [1:0]            rw_row;
-  p2_tsp_store u_store (.clk, .rst, .flush, .in_v(so_v), .in_rdy(so_rdy), .in_item(so_d), .in_nd(so_nd),
+  p2_tsp_store u_store (.clk, .rst, .flush, .cache_off(span_sort_cfg[16]), .in_v(so_v), .in_rdy(so_rdy), .in_item(so_d),
+    .in_nd(so_nd),
     .out_v(hd_v), .out_rdy(hd_rdy), .out_item(hd_item), .out_nd(hd_nd), .out_need(hd_need), .out_idx(hd_idx),
     .rel_v, .rel_need, .rel_idx, .jb_v, .jb_rdy, .jb,
     .sh_v, .sh_idx, .sh_w, .sp_v, .sp_idx, .sp_plane, .sp_w, .sk_v, .sk_idx, .sk_w, .done, .done_idx,
@@ -296,20 +298,21 @@ module p2_core
   p2_tsp_pfetch u_tpfetch (.clk, .rst, .jb_v, .jb_rdy, .jb, .param_base, .shad_intensity(fpu_shad_scale[8]),
     .pr_v, .pr_rdy, .pr, .idle(tpf_idle), .m_v(m3_v), .m_rdy(c_rdy[P2_C_TSP_PFETCH]), .m_addr(m3_addr),
     .m_rv(c_rv[P2_C_TSP_PFETCH]), .m_rrdy(m3_rrdy), .m_rdata(c_rdata[P2_C_TSP_PFETCH][31:0]));
-  logic                        hold;
+  logic                        hold, alu_own;
   p2_fp16_t [P2_TSP_NM-1:0]    rs_a;
   logic [P2_TSP_NM-1:0][12:0]  rs_b;
   p2_tsp_rsp_t [P2_TSP_NM-1:0] rs_p;
-  p2_tsp_setup u_tsetup (.clk, .rst, .pr_v, .pr_rdy, .pr, .fpu_shad_scale, .fpu_perp_val, .hold, .rs_a, .rs_b, .rs_p,
+  p2_tsp_setup u_tsetup (.clk, .rst, .pr_v, .pr_rdy, .pr, .fpu_shad_scale, .fpu_perp_val, .hold, .alu_own, .rs_a, .rs_b, .rs_p,
     .sh_v, .sh_idx, .sh_w, .sp_v, .sp_idx, .sp_plane, .sp_w, .sk_v, .sk_idx, .sk_w, .done, .done_idx,
-    .idle(tsu_idle), .t_issue(), .t_cls(), .t_pc(), .t_uw(), .t_wv(), .t_wrd());
+    .idle(tsu_idle), .kr_we(1'b0), .kr_wdata('0), .kown_reg(), .t_issue(), .t_cls(), .t_pc(), .t_uw(), .t_wv(),
+    .t_wrd());
 
   // ---------------------------------------------------------------------------------------------- TSP: run start, queue, pipe
   logic          rd2_v, rd2_rdy;
   p2_tsp_rdesc_t rd2_d;
   p2_tsp_rstart u_rstart (.clk, .rst, .flush, .half(half_offset[1]), .er_v(tq_v), .er_rdy(tq_rdy),
     .er_tilex(tq_d.tilex), .er_tiley(tq_d.tiley), .in_v(hd_v), .in_rdy(hd_rdy), .in_item(hd_item), .in_need(hd_need),
-    .in_idx(hd_idx), .rw_v, .rw_idx, .rw_row, .rw_hdr, .rw_k, .rw_plane, .hold, .rs_a, .rs_b, .rs_p,
+    .in_idx(hd_idx), .rw_v, .rw_idx, .rw_row, .rw_hdr, .rw_k, .rw_plane, .hold, .alu_own, .rs_a, .rs_b, .rs_p,
     .o_v(rd2_v), .o_rdy(rd2_rdy), .o_d(rd2_d), .t_busy(rst_busy), .t_reload(), .t_mul());
   logic          pq_v, pq_rdy, cred_ret;
   p2_tsp_rdesc_t pq_d;
@@ -325,7 +328,7 @@ module p2_core
   logic                   pp_stall, pp_tstall, pp_fill, pp_miss;   // statistics (the timing tap, +occlog)
   p2_tsp_pp u_pp (.clk, .rst, .flush, .text_control, .pal_ram_ctrl(pal_ram_ctrl[1:0]), .half_tex(half_offset[2]),
     .fog_col_ram, .fog_col_vert, .fog_density(fog_density[15:0]), .fog_clamp_max, .fog_clamp_min, .pt_alpha_ref,
-    .pal_we, .pal_widx, .pal_wdata, .ft_we, .ft_idx, .ft_wdata, .ok_we(1'b0), .ok_wdata('0), .offs_kept(),
+    .pal_we, .pal_widx, .pal_wdata, .ft_we, .ft_idx, .ft_wdata,
     .q_v(pq_v), .q_rdy(pq_rdy), .q_d(pq_d), .cred_ret,
     .m_v(m4_v), .m_rdy(c_rdy[P2_C_TEX]), .m_addr(m4_addr), .m_rv(c_rv[P2_C_TEX]), .m_rrdy(m4_rrdy),
     .m_rdata(c_rdata[P2_C_TEX]),

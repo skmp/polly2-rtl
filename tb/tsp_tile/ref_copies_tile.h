@@ -1,5 +1,5 @@
 // ref_copies_tile.h: refsw3's PixelFlush_tsp lambdas bumpLight, shade and fade and the SupSample block's average
-// (refsw_tile.cpp at refsw3 4f3efe15), copied VERBATIM (PLAN 1.1 "copies", the ref_copies table's bumpLight, shade, fade
+// (refsw_tile.cpp at refsw3 041577bb), copied VERBATIM (PLAN 1.1 "copies", the ref_copies table's bumpLight, shade, fade
 // and SupSample rows: M11's; num 7.1; the marker format is tb/ref/ref_copies.h's; tools/check_ref_copies.sh re-extracts
 // them on every gate run). They are local to PixelFlush_tsp, which no wrapper reaches: tb/ref/refcore_glue.cpp's
 // p2ref::bump_light_copy, shade_copy, fade_copy and super_avg_copy include this file INSIDE a function of the translation

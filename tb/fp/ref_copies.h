@@ -6,14 +6,14 @@
 // (the HW configuration: DepthHW, PlaneHW, ranged = 1) and dispatch on an operation.
 //
 //   p2fpref::depth(op, a, b, af, bf)   pvr_isp_depth.h L353-414 (inf, zero, load, limit, mul, addRule, add, subC, addE),
-//                                      L648-652 (addBad), L673 (under), at 4f3efe15 (cfg: DepthConfig, zeroRuleCoords
+//                                      L648-652 (addBad), L673 (under), at 041577bb (cfg: DepthConfig, zeroRuleCoords
 //                                      and zeroRuleEdges 1: subC and addE are add)
 //   p2fpref::tsp(op, a, b, zbits)      pvr_tsp_plane.h L168-223 (ranged, inf, zero, above, below, load, mul, addTerm,
 //                                      add, sum3, sub; TSP_ZERO 0, the model), L297-307 (withZero), L331-333 (the
-//                                      reciprocal's range), at 4f3efe15
+//                                      reciprocal's range), at 041577bb
 //   p2fpref::mip(op, a, b, &kind)      pvr_tsp_plane.h L657-667 (above, below, inf, kind), L680-682 (1/det; +0 for a
 //                                      zero determinant), L690-691 (1/det^2 below the range), L762-773 (rmul), L783-793
-//                                      (radd), at 4f3efe15
+//                                      (radd), at 041577bb
 //   p2fpref::seen(v)                   pvr_tsp_plane.h L357-361 (PlaneT::Value: the evaluator's view of a coefficient)
 //   p2fpref::culledBySize(det, reg), culledByFacing(mode, det)   refsw_tile.cpp L726-744
 //   p2fpref::tables::BM_HW_SIN, BM_HW_COS, ditherAdd   refsw_tile.cpp L1542-1577 (BumpMapper's tables), refsw_lists.cpp

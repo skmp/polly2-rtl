@@ -1,5 +1,5 @@
 // p2_isp_edge_steps: an edge's steps from its coordinate differences, the part of EdgeTile::Setup between dx, dy and the
-// tile (refcore pvr_isp_edge.h L193-194, L201-202 at refsw3 4f3efe15; isp 8.3; num 5.1). Shared by p2_isp_edge_line
+// tile (refcore pvr_isp_edge.h L193-194, L201-202 at refsw3 041577bb; isp 8.3; num 5.1). Shared by p2_isp_edge_line
 // (M2's fixed-latency unit) and M4's p2_isp_setup, which reads dx and dy from its microprogram's registers.
 //
 //   steps    = sat(dx), sat(dy): a difference of 2^128 or more steps by +-2^127 [hugepos_v4, _v5, _v6, hugepos_cov,

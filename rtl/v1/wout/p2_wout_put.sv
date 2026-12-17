@@ -1,5 +1,5 @@
 // p2_wout_put: one framebuffer pixel to video memory (PLAN M12; ARCHITECTURE 3.10; tsp 17.3, 17.4): refcore
-// refsw_lists.cpp RenderCORE's `put` lambda at refsw3 4f3efe15 (tb/ref/ref_copies.h core-put), then the VRAM writer (C5).
+// refsw_lists.cpp RenderCORE's `put` lambda at refsw3 041577bb (tb/ref/ref_copies.h core-put), then the VRAM writer (C5).
 //
 //   clip     X outside FB_X_CLIP.min .. max or Y outside FB_Y_CLIP.min .. max (framebuffer coordinates, both ends in): no
 //            write [fbclip]

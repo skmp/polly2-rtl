@@ -1,6 +1,6 @@
 // p2_isp_depth_raster: the depth half of p2_isp_raster, the row stepper: one tile row a clock, the 32 lanes' stored keys
 // (ARCHITECTURE 3.4.5 depth lanes, 2.4 p2_ztile_t; isp 9.4a, 9.5, 9.6; refcore pvr_isp_depth.h DepthTileT::At at
-// refsw3 4f3efe15). M4 joins it with p2_isp_edge_raster under one descriptor; the handshake is that unit's.
+// refsw3 041577bb). M4 joins it with p2_isp_edge_raster under one descriptor; the handshake is that unit's.
 //
 // A descriptor (one primitive's depth in one tile, its rows jf .. jl) is taken when in_v && in_rdy; one with rows_v = 0
 // has no row and is dropped. Its rows go out in order, one a clock, each as row_v / row_j / zk with row_last on the

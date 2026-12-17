@@ -1,6 +1,6 @@
 // p2_isp_edge_raster: the edge half of p2_isp_raster, the row stepper: one tile row a clock, the inside mask of the
 // primitive (ARCHITECTURE 3.4.5; isp 8.4, 8.6; refcore refsw_tile.cpp RasterizeTriangle's row loop L849-860,
-// pvr_isp_edge.h EdgeTile::Inside, Walk, SetFirstRow at refsw3 4f3efe15). The depth lanes join it in M3.
+// pvr_isp_edge.h EdgeTile::Inside, Walk, SetFirstRow at refsw3 041577bb). The depth lanes join it in M3.
 //
 // A descriptor (the edges of one primitive in one tile, its rows jf .. jl, kill) is taken when in_v && in_rdy; one with
 // rows_v = 0 has no row and is dropped. Its rows go out in order, one a clock, each as row_v / row_j / in_mask with

@@ -1,0 +1,43 @@
+# tb/timing/mutants_setup.txt: MT4's mutants (make timing-mutants T=setup; PLAN 0 rule 5), run by tools/gate/mutants.py;
+# the probe: tools/timing/timing_probe.sh setup with the mutant's p2-offline (the gated checks of tb/timing/gate.txt's group
+# setup, then T6's sort-off palette clock scenes through tools/timing/gate_setup.py's gated lines, the D19 probe's sort-off
+# families and gated look-ahead cells through tools/timing/gate_d19.py's, and K-OWN's probes (D20, D20B) through
+# tools/timing/gate_kown.py's). Each takes away a part of the setup sequence, the
+# parameter fetch's overlap or the store (ARCHITECTURE 3.7.1-3.7.3 As built (MT4); docs/timing.md 16, 18)
+# and must fail a gated check. The folder is the whole tree (RTLV1), the files relative to it; the packages are named by
+# their rtl/v1 path in the build and cannot be mutated here (conventions 7.7), so the sizes are mutated where they are used.
+#
+# Format: <id> | <file in rtl/v1> | <original fragment> | <mutated fragment> | <probe> [args] | <what it breaks>
+@dir rtl/v1 RTLV1
+@obj P2OFF_OBJDIR
+@probe setup p2-offline-tprobe timing_probe setup
+
+plane-slot-3 | tsp/p2_tsp_setup.sv | localparam int SLOT = (13 + P2_TSP_NM - 1) / P2_TSP_NM; | localparam int SLOT = 3; | setup | a plane in 3 clocks, not ceil(13 / ALU_NM) = 4: offset 53, textured 41 (the offset class and every per-class check)
+base-short | tsp/p2_tsp_setup.sv | sq_n   <= 8'(P2_TSP_SEQ_BASE); | sq_n   <= 8'(P2_TSP_SEQ_BASE - 1); | setup | the base part one clock short of the fitted size (every gated per-class check, -1 an object)
+offsets-kept | tsp/p2_tsp_setup.sv | P2_TSP_CLS_TEX_O, P2_TSP_CLS_TEX_O_M0, P2_TSP_CLS_TEX_O_M1: np = 4'd11; | P2_TSP_CLS_TEX_O, P2_TSP_CLS_TEX_O_M0, P2_TSP_CLS_TEX_O_M1, P2_TSP_CLS_TEX_D, P2_TSP_CLS_TEX_D_M0, P2_TSP_CLS_TEX_D_M1: np = 4'd11; | setup | offset colours of 0 still take their four plane slots (64 where the console's 48)
+dcalc-textured-only | tsp/p2_tsp_setup.sv | dcalc = pr.isp[20]; | dcalc = pr.isp[20] && tex; | setup | DCalcCtrl 1's step only for textured primitives (the console's +5 on untextured ones too)
+mip-in-sequence | tsp/p2_tsp_setup.sv | (dcalc ? 8'(P2_TSP_SEQ_DCALC - P2_TSP_SH_DCALC) : 8'd0); | (dcalc ? 8'(P2_TSP_SEQ_DCALC - P2_TSP_SH_DCALC) : 8'd0) + (pr.tcw[31] ? 8'd6 : 8'd0); | setup | MipSelect's K on the sequence (+6 for mipmapped primitives) instead of beside it (the console's mip +0)
+fetch-one-job | tsp/p2_tsp_pfetch.sv | assign j_free  = !a_busy[wb]; | assign j_free  = a_busy == '0; | setup | one primitive in assembly at a time (M9-MT3's fetch): fetch-bound at 24 words (offsets dropped 51, bump 51)
+store-15 | tsp/p2_tsp_store.sv | rep                  <= rep + 1'b1; | rep                  <= (rep == 4'd14) ? 4'd0 : rep + 1'b1; | setup | 15 usable kept slots (slot 15 never filled; T6: 16 a line all hit; D19 family 2: h 15 + W all hit; D20B's FIFO cells)
+store-not-kept | tsp/p2_tsp_store.sv |       if (flush) begin\n        e_valid <= '0; |       if (pop && out_item.eoe) e_valid <= '0;\n      if (flush) begin\n        e_valid <= '0; | setup | the kept entries emptied at every region array entry's end (refsw3's per-entry clear: T6's two tiles set their columns up again)
+keep-all | tsp/p2_tsp_store.sv | assign lk_keep = !la_item.tag.cache_bypass && !cache_off; | assign lk_keep = !cache_off; | setup | every run takes a kept slot, the TA's single-tile bit ignored (the MT4 build before D19 (c)): one-line primitives evict H and W (T6 hot / cold from k 15, D19 family 2 with k 2), K-OWN's readers (D20B)
+keep-none | tsp/p2_tsp_store.sv | assign lk_keep = !la_item.tag.cache_bypass && !cache_off; | assign lk_keep = 1'b0; | setup | no run takes a kept slot: every re-used primitive misses (T6: 16 a line all hit; D19 families 1-3; K-OWN's readers)
+trows-8 | tsp/p2_tsp_store.sv | localparam int NR = P2_TSP_TROWS; | localparam int NR = 8; | setup | 8 transient rows, not 12: ~7 setups ahead of the run shaded (D19 d19a, table 23: ~11)
+trows-12 | tsp/p2_tsp_store.sv | localparam int NR = P2_TSP_TROWS; | localparam int NR = 12; | setup | 12 transient rows (D19 (c)'s count under E-BOTTOM): with the block kept (ERV) ~12 set up ahead, not 11 (d19a 0x101, table 23)
+tids-8 | tsp/p2_tsp_store.sv | localparam int NT = P2_TSP_TIDS; | localparam int NT = 8; | setup | 8 transient places, not 16: the overtaking passes ~7 waiting first-use runs (T6 hot / cold and D19 family 1: ~15)
+reach-counts-kept | tsp/p2_tsp_store.sv | wt  = (q_need[i][0] && !f_rdy(q_idx[i][0]) && int'(q_idx[i][0]) >= K) \|\| | wt  = !rdy \|\| (q_need[i][0] && !f_rdy(q_idx[i][0]) && int'(q_idx[i][0]) >= K) \|\| | setup | a waiting kept miss counted against the overtaking's reach: H / W pass ~14 in D19 family 1 pos 3 (the new one at x 31 kept), not the console's 16.3 / 15.7 / 15.8
+no-last-key | tsp/p2_tsp_store.sv | assign lt_key = lt_v[lk_vsel] && | assign lt_key = 1'b0 && lt_v[lk_vsel] && | setup | a not-kept set-up not shared with the last key of its volume (LTN 1): each run of a primitive the sorter drains is set up again (T7's per-class costs a seen primitive; K-OWN's register re-written by every run, D20B's LTN cells)
+bypass-ignored | tsp/p2_tsp_store.sv | assign lk_keep = !la_item.tag.cache_bypass && !cache_off; | assign lk_keep = !la_item.tag.cache_bypass; | setup | SPAN_SORT_CFG bit 16 (the TSP cache bypassed) ignored: kept slots with the cache off, hits skip the setters' set-ups (D19 family 4's readers and D20 at 0x10101 against the console's)
+share-not-held | tsp/p2_tsp_setup.sv |   assign alu_own = sq == SQ_PS \|\| sq == SQ_XS; |   assign alu_own = 1'b0; | setup | D21 (a): the setup's shared parts do not hold the multipliers against run start (share2's measured part taken from no run start): DCalcCtrl's +5 shows on untextured 4x8 (d19s, console +1.5)
+share-whole-slot | tsp/p2_tsp_setup.sv |     return 8'(v < SLOT ? v : SLOT); |     return 8'(SLOT); | setup | D21 (a): a plane slot holds the shared multipliers for all its clocks, not share2's measured part (untextured 20 against 13): the 1x8 sprite cells and their DCalcCtrl addition (d19s)
+dcalc-share-0 | tsp/p2_tsp_setup.sv | sq_xs_in  = dcalc ? 8'(P2_TSP_SH_DCALC) : 8'd0;\n    sq_ext_in = (tex ? 8'(P2_TSP_SEQ_TEX) : 8'd0) + (bump ? 8'(P2_TSP_SEQ_BUMP) : 8'd0) +\n                (dcalc ? 8'(P2_TSP_SEQ_DCALC - P2_TSP_SH_DCALC) : 8'd0); | sq_xs_in  = 8'd0;\n    sq_ext_in = (tex ? 8'(P2_TSP_SEQ_TEX) : 8'd0) + (bump ? 8'(P2_TSP_SEQ_BUMP) : 8'd0) +\n                (dcalc ? 8'(P2_TSP_SEQ_DCALC) : 8'd0); | setup | D21 (a): DCalcCtrl 1's step entirely on the setup's own path (share2: 1.0 / 1.4 of it on the shared unit): untextured 4x8's DCalcCtrl addition (d19s)
+prog-held | tsp/p2_tsp_setup.sv |   assign step   = act && !pdone; |   assign step   = act && !pdone && !hold; | setup | the program (the values) held by run start's products (the MT4 build before D21 (a)): the 565 1x8 sprite cells (d19s)
+kown-no-copy | tsp/p2_tsp_setup.sv | hdr.kown      = pr.job.rf ? kl_copy[pr.job.vsel] : kown_reg; | hdr.kown      = '0; | setup | a reader's set-up not copying K-OWN's register (D19 family 4, D20, D20B: the readers lit by zero)
+fifo-hit-advance | tsp/p2_tsp_store.sv |       if (lk_new_t) begin\n        t_valid[tvic_i] <= 1'b1; |       if (lk_v && lk_keep && hit) rep <= rep + 1'b1;\n      if (lk_new_t) begin\n        t_valid[tvic_i] <= 1'b1; | setup | a hit moves the fill pointer (not FIFO by fill [M D20B]): D20B's FIFO cells, K-OWN's readers
+# Not here: kown-untex (tb/tsp_tile/mutants.txt "Not here": the TA sets the Offset bit only with Texture, an equivalent
+# mutant); kown-any-tex (a textured set-up without the offset bit writing) is the tile testbench's (offspersist catches
+# it; no scene of the setup probe separates it: it survived there).
+# Not here, because no gated check pins them: the overtaking itself (P2_TSP_OVERTAKE 0: in order, a package value; T6's and
+# D19's hot / cold catch it through tids-8's lines), the job queue's depth (one a place, never full) and the 17th kept data
+# row (a deadlock guard, not a timing: ARCHITECTURE 3.7.1). LTN 2 and P2_TSP_OT_ORDER are gone (PLAN D20 (1) "As decided":
+# LTN 1, K-OWN at the set-ups).

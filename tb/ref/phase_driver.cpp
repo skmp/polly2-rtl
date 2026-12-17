@@ -1,5 +1,5 @@
 // phase_driver.cpp: RenderCORE's entry, one ISP / TSP phase at a time through the p2ref calls (tb/ref/phase_driver.h).
-// The sequence is refsw_lists.cpp RenderCORE's at refsw3 4f3efe15 (the loop body between the entry's rectangle and its
+// The sequence is refsw_lists.cpp RenderCORE's at refsw3 041577bb (the loop body between the entry's rectangle and its
 // write-out), the render log left out. tb/ref/mutants.txt plants order errors here; make refglue-selftest must catch
 // them.
 #include "phase_driver.h"

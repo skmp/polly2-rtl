@@ -1,5 +1,5 @@
 // p2_fp_rng_add: H10 around H6, one addition of the setups in the flavour of its issue (docs/spec/numerics.md H10,
-// 4.1-4.2; ARCHITECTURE 3.4.4 step 6, 3.11). Sub(a, b) = add(a, -b): the caller flips b_neg. At refsw3 4f3efe15.
+// 4.1-4.2; ARCHITECTURE 3.4.4 step 6, 3.11). Sub(a, b) = add(a, -b): the caller flips b_neg. At refsw3 041577bb.
 //
 //   P2_RNG_ADD_NONE   the edge unit: plain Add(a, b, W, R) (pvr_isp_edge.h; no range: num 5.1)
 //   P2_RNG_ADD_DEPTH  the ISP depth setup's `add` (pvr_isp_depth.h addRule(., ., true); subC and addE are the same at

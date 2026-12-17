@@ -1,6 +1,6 @@
 // p2_isp_depth_plane: the depth plane of one primitive, per primitive (not per tile), in the depth setup's ranged
 // arithmetic (refcore pvr_isp_depth.h DepthTileT::Setup L415-426 and the determinant-zero mean L645-655 at refsw3
-// 4f3efe15; isp 9.2, 9.4b; ARCHITECTURE 3.4.4 step 6). Corners 1, 2, 3 in rasterizer order (refsw3 0, 1, 2; a quad's
+// 041577bb; isp 9.2, 9.4b; ARCHITECTURE 3.4.4 step 6). Corners 1, 2, 3 in rasterizer order (refsw3 0, 1, 2; a quad's
 // depth is its first three corners': refsw_tile.cpp L811-813), FromSingle(., 1) inputs (num H4: field 255 an infinity
 // with its sign, field 0 a zero), every operation the depth flavour of H10 (p2_isp_zmul, p2_isp_zadd):
 //

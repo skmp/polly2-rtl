@@ -1,6 +1,6 @@
 // p2_seq: the tile sequencer (PLAN M12; ARCHITECTURE 3.3, 2.3 "Entry"): the region array, entry by entry, to p2_isp_ctl.
 // Owns isp 3.1 and the walk part of isp 1 (refcore refsw_lists.cpp ReadRegionArrayEntry and RenderCORE's do-while at
-// refsw3 4f3efe15).
+// refsw3 041577bb).
 //
 //   `start` (STARTRENDER): the next entry is at REGION_BASE; entries are read in memory order, up to and including the
 //   one with last_region (a do-while: the first entry is always read)

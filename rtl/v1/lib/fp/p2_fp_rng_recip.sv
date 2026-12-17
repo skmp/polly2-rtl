@@ -1,5 +1,5 @@
 // p2_fp_rng_recip: H10 around H8, the ranged setups' reciprocal of the determinant (docs/spec/numerics.md H10, 4.2).
-// Only "below" is checked after it, never "above" (as in refsw3). At refsw3 4f3efe15.
+// Only "below" is checked after it, never "above" (as in refsw3). At refsw3 041577bb.
 //
 //   mip = 0, the TSP (pvr_tsp_plane.h PlaneT::Setup L331-333):
 //     det.bad: a zero of det's sign;  else Recip(det, 24), a zero of its sign below 2^-126 and for a determinant of

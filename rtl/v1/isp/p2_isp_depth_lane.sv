@@ -1,5 +1,5 @@
 // p2_isp_depth_lane: one depth lane of p2_isp_raster, the stored key of one pixel from its lane value (refcore
-// pvr_isp_depth.h DepthTileT::At L822-852, NegWord L740, RegDepth L799 at refsw3 4f3efe15; isp 9.6; ARCHITECTURE
+// pvr_isp_depth.h DepthTileT::At L822-852, NegWord L740, RegDepth L799 at refsw3 041577bb; isp 9.6; ARCHITECTURE
 // 3.4.5 depth lanes):
 //   BLOCK:  v = t = S + 2i DX + 2j DY in half units of G = 2^gexp (|t| < 2^29: isp 9.4a): p2_fp_depth_block (num H12b):
 //           t >= 0 cut to 19 bits at 2^(gexp - 1), big from 2^128, else from_fp; t < 0 neg(E, floor(t / 2^nsh)), a

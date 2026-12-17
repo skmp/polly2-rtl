@@ -1,6 +1,6 @@
 // p2_isp_fadd: the edge unit's sum, Add(a, b, EdgeHW::sumBits, EdgeHW::reach) with guard -1, or Sub(a, b) = Add(a, -b)
 // when sub (num H6; refcore pvr_softfp.h Add, Sub). No range and no zero rule: the edge unit's adds are plain at refsw3
-// 4f3efe15 (isp 6.2; the zero rule of 0de9776b is the depth setup's own). A p2_fp_add 24/25 with packed ports.
+// 041577bb (isp 6.2; the zero rule of 0de9776b is the depth setup's own). A p2_fp_add 24/25 with packed ports.
 // Combinational.
 module p2_isp_fadd
   import p2_hw_pkg::*;

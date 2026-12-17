@@ -36,7 +36,13 @@ The spec (tb/timing/gate.txt), one check a line, "|"-separated:
     <group> | rhidden | <field> | <what> <a> | <L> ...       MT2, reported: analyze.py's table 24 (spanpos / spanq: runs
                                                            hidden ahead of the shading, 30 L - extra / c, c the clocks a
                                                            run from L 4 .. 8)
-    <group> | r<kind> | ...                                 reported, not gated (rabs, rdiff, rslope, rmdiff, rruns): the
+    <group> | per   | <field> | <N> | <key A> - <key B>    MT4: a per-object cost from one N, (A - B) / N on both sides,
+                                                           within 0.1 clk an object (the slope from 0 to N objects; any
+                                                           constant both scenes share cancels: the twin, or another
+                                                           class's scene of the same layout)
+    <group> | fitper | <field> | <N> | <key A> - <key B>   MT4: a per-object cost a fit is made on (make timing-fit
+                                                           T=setup, --fitper <line id>: console, rtl, error); never gated
+    <group> | r<kind> | ...                                 reported, not gated (rabs, rdiff, rslope, rmdiff, rruns, rper): the
                                                            same numbers, "reported" instead of PASS / FAIL (PLAN 0 rule 6:
                                                            a mechanism still GAP)
 A slope's point may also be a single key (<x> = <key>): its value itself (the slope of a scene against its object count).
@@ -115,6 +121,7 @@ def main():
     ap.add_argument("--fit", action="store_true")
     ap.add_argument("--fitdiff", action="store_true")
     ap.add_argument("--fitruns", action="store_true")
+    ap.add_argument("--fitper", help="MT4: print the fitper line whose 4th field is this name (console, rtl, error)")
     ap.add_argument("--table")
     ap.add_argument("--console", default=os.path.join(os.path.dirname(tmlib.ROOT), "dreamcast-tests", "fit", "timemeas_logs"))
     ap.add_argument("logs", nargs="+")
@@ -170,6 +177,18 @@ def main():
         c, r = C[ka][f] - C[kb][f], R[ka][f] - R[kb][f]
         print(f"fitdiff {fl[0][3]}: console {c:g} rtl {r} error {r - c:g}")
         return 0
+    if a.fitper:
+        fl = [l for l in lines if l[1] == "fitper" and (groups is None or l[0] in groups) and l[3].split()[0] == a.fitper]
+        if len(fl) != 1:
+            sys.exit(f"gate_timing: --fitper {a.fitper}: wants exactly one fitper line named so")
+        nm, n = fl[0][3].split()
+        ka, kb = [norm(x) for x in fl[0][4].split(" - ")]
+        f = F[fl[0][2]]
+        if any(k not in C or k not in R for k in (ka, kb)):
+            sys.exit(f"gate_timing: {fl[0][4]}: a number is missing")
+        c, r = (C[ka][f] - C[kb][f]) / float(n), (R[ka][f] - R[kb][f]) / float(n)
+        print(f"fitper {nm} {fl[0][4]} / {n}: console {c:.3f} rtl {r:.3f} error {r - c:+.3f}")
+        return 0
     if a.fitruns:
         fl = [l for l in lines if l[1] in ("fitruns", "rfitruns") and (groups is None or l[0] in groups)]
         if not any(l[1] == "fitruns" for l in fl):
@@ -212,11 +231,18 @@ def main():
         return src.get(key, (None, None))[F[field]]
 
     def pair(src, spec, field):
-        if " - " not in spec:
+        if " - " not in spec and " + " not in spec:
             return val(src, norm(spec), field)
-        ka, kb = [norm(x) for x in spec.split(" - ")]
-        va, vb = val(src, ka, field), val(src, kb, field)
-        return None if va is None or vb is None else va - vb
+        # MT4: a sum of keys with signs, "A - B" or "A - B - C + D" (a difference of two differences)
+        import re as _re
+        toks = _re.split(r" ([-+]) ", " + " + spec.strip())
+        tot = 0
+        for sg, k in zip(toks[1::2], toks[2::2]):
+            v = val(src, norm(k), field)
+            if v is None:
+                return None
+            tot += v if sg == "+" else -v
+        return tot
 
     reported = 0
 
@@ -229,11 +255,15 @@ def main():
         # a fit's points are not gated (PLAN 0 rule 6: a parameter fitted on a number does not gate that number; MT2 round 3
         # reverts round 2's gating of them); make timing-fit T=ispq prints them. An rfitruns point (planned, not fitted on)
         # is reported as an rruns row
-        if kind == "fitruns":
-            continue
+        if kind in ("fitruns", "fitper"):
+            if kind == "fitper":      # MT4: a fit's point, printed as reported (PLAN 0 rule 6: not gated)
+                kind = "rper"
+                l = l[:3] + [l[3].split()[1]] + l[4:]
+            else:
+                continue
         if kind == "rfitruns":
             kind = "rruns"
-        rep = kind.startswith("r") and kind[1:] in ("abs", "diff", "slope", "mdiff", "runs", "hidden")
+        rep = kind.startswith("r") and kind[1:] in ("abs", "diff", "slope", "mdiff", "runs", "hidden", "per")
         if rep:
             kind = kind[1:]
         else:
@@ -271,6 +301,15 @@ def main():
                 ok = abs(sc - sr) <= SLOPE
                 msg = (f"{l[3].split('=', 1)[1].strip()} ...: x {','.join(f'{p[0]:g}' for p in pts)}: console {sc:.3f} rtl "
                        f"{sr:.3f} clk an object (within {SLOPE})")
+        elif kind == "per":
+            n_obj = float(l[3])
+            c, r = pair(C, l[4], field), pair(R, l[4], field)
+            if c is None or r is None:
+                msg = f"{l[4]}: a number is missing"
+            else:
+                c, r = c / n_obj, r / n_obj
+                ok = abs(c - r) <= SLOPE
+                msg = f"{l[4]} / {l[3]}: console {c:.3f} rtl {r:.3f} clk an object (within {SLOPE})"
         elif kind == "mdiff":
             cs = [pair(C, t, field) for t in l[3:]]
             rs = [pair(R, t, field) for t in l[3:]]

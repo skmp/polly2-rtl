@@ -1,5 +1,5 @@
 // p2_pp_issue: the pixel pipe's P0, issue (PLAN M10; ARCHITECTURE 3.7.7 P0; refsw_tile.cpp RenderParamTags' loop over a
-// span's pixels and PixelFlush_tsp's dispatch at refsw3 4f3efe15). It takes a run from p2_pxq's head and emits its points,
+// span's pixels and PixelFlush_tsp's dispatch at refsw3 041577bb). It takes a run from p2_pxq's head and emits its points,
 // one a clock, through the pipe's one global stall:
 //
 //   pixel n = 0 .. len - 1, x = run.x + n          the span from its first pixel (PlaneStepper3::SpanStart = span.x)

@@ -1,4 +1,4 @@
-// p2_tex_decode: the pixel pipe's P6 texel decode (PLAN M11; ARCHITECTURE 3.8; tsp 9.5, 9.6, 10 at refsw3 4f3efe15:
+// p2_tex_decode: the pixel pipe's P6 texel decode (PLAN M11; ARCHITECTURE 3.8; tsp 9.5, 9.6, 10 at refsw3 041577bb:
 // refsw_tile.cpp TextureFetch from the fetched word on, DecodeTextel, GetExpandFormat, ExpandToARGB8888; TexUtils.h
 // EXPAND4/5/6, ARGB*_32, YUV422; TextureFilter's strided widening). Combinational: the four taps' 64-bit words (P5
 // register) to four ARGB8888 texels for p2_tex_filter:

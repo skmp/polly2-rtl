@@ -2,7 +2,7 @@
 // written"). C++ on the refcore headers (conventions.md 5: hardware arithmetic is never written in Python).
 //
 // What it holds, per primitive class (TRI, QUAD, MODIFIER TRI), is the OPERATION GRAPH of refsw3's setup arithmetic at
-// 4f3efe15: nodes are pvr_softfp operations in the flavours p2_isp_alu has, edges are data dependencies:
+// 041577bb: nodes are pvr_softfp operations in the flavours p2_isp_alu has, edges are data dependencies:
 //   the swamped determinant (pvr_isp_edge.h EdgeWinding), per edge c, dx, dy, first and the tile's saturated start
 //   (EdgeTile::Setup L183-200), and the depth plane in the depth unit's own ranged arithmetic (pvr_isp_depth.h
 //   DepthTileT::Setup: the edges, a, b, c, det with Perpendicular, inv0 = Recip(det), first0 at the tile's sample point,
@@ -149,7 +149,7 @@ struct Graph {
 static std::string S(const char* p, int k) { return std::string(p) + std::to_string(k); }
 static std::string S2(const char* p, int j, int k) { return std::string(p) + std::to_string(j) + std::to_string(k); }
 
-// The operation graph of one class (refsw3 4f3efe15). Corners in rasterizer order, 0-based; the inputs are the setup's
+// The operation graph of one class (refsw3 041577bb). Corners in rasterizer order, 0-based; the inputs are the setup's
 // input registers: EX, EY the corners as FromBits (num H4: the edge unit), ZX, ZY, ZZ the first three as
 // FromSingle(., ranged) (the depth unit), TX, TY the tile's first sample point FromHalves(2 left + HALF_OFFSET[0]) (the
 // same point for both units: refsw_tile.cpp L797-798, L809-813), THIRD the constant OneThird() (0xAAAAAB 2^-25).
@@ -200,7 +200,7 @@ Graph Build(Cls cls)
         g.out(g.add(S("start", k), ADD_E, first, c, false, PO_SAT));
     }
 
-    // ---- the depth unit (pvr_isp_depth.h DepthTileT::Setup at 4f3efe15), its own ranged products: not the edge
+    // ---- the depth unit (pvr_isp_depth.h DepthTileT::Setup at 041577bb), its own ranged products: not the edge
     // unit's (isp 6.2, 9.2; the inputs are FromSingle(., ranged), and the products are limited)
     auto pz = [&](int j, int k) { return g.mul(S2("pz", j, k), MUL_R, ZX[j], ZY[k]); };
     int ze[3], ta[3], tb[3], tc[3];

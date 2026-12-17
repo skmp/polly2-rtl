@@ -1,5 +1,5 @@
 // p2_isp_depth_fin: the depth plane in one tile from the setup's values, the regime and the fields of p2_ztile_t (refcore
-// pvr_isp_depth.h DepthTileT::Setup L427-735 at refsw3 4f3efe15; isp 9.3-9.5; ARCHITECTURE 2.4, 3.4.4 step 7): the fixed
+// pvr_isp_depth.h DepthTileT::Setup L427-735 at refsw3 041577bb; isp 9.3-9.5; ARCHITECTURE 2.4, 3.4.4 step 7): the fixed
 // logic after the arithmetic. p2_isp_depth_tile (M3's fixed-latency unit) feeds it the start and the slopes it computes;
 // M4's p2_isp_setup the values its microprogram computed on p2_isp_alu (inv0 = Recip(det), first0 = ((a x0 + b y0) + c)
 // inv0 at the sample point, A = Mul(a, inv0, 24), B likewise). The rules, in refsw3's order (p2_isp_depth_tile's header):

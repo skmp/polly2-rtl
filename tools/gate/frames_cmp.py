@@ -48,6 +48,18 @@ def main():
     fail = status not in (0, 2)
     if fail:
         print(f"frames_cmp: {name} {cfg}: p2-offline exit {status}")
+    # MT4 (PLAN 5 D18 (a)): the renders tb/frames/order_expected.txt lists for this case and configuration differ only
+    # through the TSP's order (the store's overtaking; tspAlphaStuck: K-OWN copies at the set-ups, in refsw3's own order): their own class, checked against the list
+    # by tools/gate/order_expected.py --gate frames (a render that enters or leaves it, or whose count changes, fails)
+    olist = set()
+    lp = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tb", "frames",
+                      "order_expected.txt")
+    if os.path.exists(lp):
+        for l in open(lp):
+            w = l.split()
+            if len(w) >= 5 and w[0] == "frames" and w[1] == name and w[2] == cfg:
+                olist.add(w[3])
+    ordered = False
     n = eq = df = rc = rcd = after = 0
     isp = tsp = words = failw = 0
     raced = False
@@ -90,6 +102,10 @@ def main():
             # every VRAM-race render, equal or not, with its difference count (PLAN 5 D13: reported in every summary)
             print(f"frames_cmp: {name} {cfg}: r{k}: VRAM-race ({info['race']} words, the first at {info['first']}): "
                   f"{diff.size} words differ (their own class)")
+            continue
+        if diff.size and (f"r{k}" in olist or ordered):
+            ordered = True
+            print(f"frames_cmp: {name} {cfg}: r{k}: order class (PLAN D18): {diff.size} words differ (their own class)")
             continue
         if diff.size and raced:
             after += 1

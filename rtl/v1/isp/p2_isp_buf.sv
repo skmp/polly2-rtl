@@ -2,7 +2,7 @@
 // refcore refsw_tile.cpp depthBuffer / tagBuffer / stencilBuffer / tagStatus, opTag, refTagC, resPass, resTag,
 // resDepth, everRendered, savedDepth and the buffer operations ClearBuffers, ClearParamStatusBuffer,
 // PeelBuffersPTInitial, PeelBuffersPTChunk, PeelBuffersPTFinal, PeelBuffers, SaveDepth, SaveDepthAt, RestoreDepth at
-// refsw3 4f3efe15). 32 rows x 32 lanes, read and written a row at a time.
+// refsw3 041577bb). 32 rows x 32 lanes, read and written a row at a time.
 //
 // Storage (ARCHITECTURE 3.4.7's table). Wide fields are RAMs, one per lane and field (p2_isp_lram; conventions 4.2):
 //   depthA   64 (p2_zkey_t)  2 read copies: F (raster R1, sweeps, feedback) and C (the cutter); both written together

@@ -1,5 +1,5 @@
 // p2_isp_zadd: one addition of the depth setup, a + b, or a - b when sub (refcore pvr_isp_depth.h DepthTileT::Setup
-// `addRule` L395-411 and its users `add`, `subC`, `addE` L412-414 at refsw3 4f3efe15; num H10 depth flavour,
+// `addRule` L395-411 and its users `add`, `subC`, `addE` L412-414 at refsw3 041577bb; num H10 depth flavour,
 // isp 6.3, ARCHITECTURE 3.4.4 step 6): a p2_fp_rng_add P2_RNG_ADD_DEPTH at DepthHW sumBits 24 / reach 25 with packed
 // ports.
 //   a bad operand: two of opposite signs +0, else an infinity of the bad one's sign
